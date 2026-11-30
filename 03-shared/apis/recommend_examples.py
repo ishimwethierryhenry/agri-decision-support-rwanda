@@ -4,7 +4,8 @@ The POST /v1/recommend examples are ILLUSTRATIVE placeholders that show the shap
 agronomic advice and not real output. The POST /v1/recommend/point examples (added in 1.0, updated in 1.1 for the tuned
 Random Forest on the map, in 1.2 for the reasons text and in 1.4 for the model of the third round of tuning) are real
 answers of the service on 25 Nov 2026, with only request_id and generated_at fixed. Their fertiliser rates are the
-interim national rates, labelled as such.
+interim national rates, labelled as such. The POST /v1/fertiliser example (added in 1.5) is a real answer of 30 Nov
+2026. Since 1.5 every example carries api_version 1.5; nothing else in them changed.
 """
 
 REQUEST_DISTRICT = {
@@ -24,7 +25,7 @@ REQUEST_POINT_FERTILISER_ONLY = {
 
 RESPONSE_OK = {
     "request_id": "example-0001",
-    "api_version": "1.4",
+    "api_version": "1.5",
     "model_version": None,
     "rules_version": "rules-0.1-example",
     "generated_at": "2026-10-21T08:00:00Z",
@@ -81,7 +82,7 @@ RESPONSE_OK = {
 
 RESPONSE_ABSTAIN = {
     "request_id": "example-0002",
-    "api_version": "1.4",
+    "api_version": "1.5",
     "model_version": None,
     "rules_version": "rules-0.1-example",
     "generated_at": "2026-10-21T08:05:00Z",
@@ -111,7 +112,7 @@ REQUEST_POINT = {"lat": -1.35, "lon": 30.30, "season": "B"}
 
 RESPONSE_POINT_OK = {
     "request_id": "example-0004",
-    "api_version": "1.4",
+    "api_version": "1.5",
     "model_version": "RF[field_sat] steady+weights, trained on the 1,904 CIAT fields",
     "rules_version": "crops-0.1-draft+fertiliser-0.1-interim-2026-11-18",
     "generated_at": "2026-11-25T12:30:00Z",
@@ -249,7 +250,7 @@ REQUEST_POINT_TWO_CROPS = {"lat": -2.196, "lon": 29.592, "season": "B"}
 # A real answer of the service on 25 Nov 2026, with request_id and generated_at fixed and inputs_used left out.
 RESPONSE_POINT_TWO_CROPS = {
     "request_id": "example-0006",
-    "api_version": "1.4",
+    "api_version": "1.5",
     "model_version": "RF[field_sat] steady+weights, trained on the 1,904 CIAT fields",
     "rules_version": "crops-0.1-draft+fertiliser-0.1-interim-2026-11-18",
     "generated_at": "2026-11-25T12:30:00Z",
@@ -368,7 +369,7 @@ RESPONSE_POINT_TWO_CROPS = {
 
 RESPONSE_POINT_OUTSIDE = {
     "request_id": "example-0005",
-    "api_version": "1.4",
+    "api_version": "1.5",
     "model_version": "RF[all_sat] tuned, trained on the 1,904 CIAT fields",
     "rules_version": "crops-0.1-draft+fertiliser-0.1-interim-2026-11-18",
     "generated_at": "2026-11-23T12:31:00Z",
@@ -401,4 +402,95 @@ RESPONSE_POINT_OUTSIDE = {
     ],
     "disclaimer": ("Decision support for extension officers and agronomists. It does not "
         "replace local field advice."),
+}
+
+# ------------------------------------------------------------ added in 1.5
+# POST /v1/fertiliser: the fertiliser for one crop on its own (client review of 30 Nov 2026).
+REQUEST_FERTILISER = {"crop": "maize"}
+
+REQUEST_FERTILISER_SOIL = {
+    "crop": "irish_potato",
+    "district": "Musanze",
+    "soil": {"ph_water": 5.4, "organic_carbon_pct": 2.1},
+}
+
+# A real answer of the service on 30 Nov 2026 for REQUEST_FERTILISER, with request_id and generated_at fixed.
+RESPONSE_FERTILISER_OK = {
+    "request_id": "example-0007",
+    "api_version": "1.5",
+    "rules_version": "crops-0.1-draft+fertiliser-0.1-interim-2026-11-18",
+    "generated_at": "2026-11-30T14:30:00Z",
+    "location": None,
+    "fertiliser": {
+        "crop": "maize",
+        "status": "ok",
+        "engine_version": "0.2.0+rules-0.1-interim-2026-11-18",
+        "items": [
+            {
+                "input_type": "compound_fertiliser",
+                "product": "DAP (18-46-0)",
+                "rate": 100.0,
+                "rate_unit": "kg/ha",
+                "timing": "At planting",
+                "condition_matched": "maize-national-interim-01: applies to this crop in general",
+                "source": {
+                    "document": "B. T. Mudereri et al., Smart Fertiliser Recommendations for Maize in Rwanda, CGIAR Sustainable Farming Science Program Report, Nov. 2025",
+                    "section": "Table 2, treatment BR (blanket recommendation)",
+                    "page": "7",
+                    "url": "https://hdl.handle.net/10568/178714"
+                },
+                "explanation": "Interim: published national rate, not yet confirmed by RAB. National blanket recommendation as used in the RAB and CGIAR maize trials: 100 kg/ha of DAP at planting.",
+                "explanation_method": "rule_text"
+            },
+            {
+                "input_type": "nitrogen",
+                "product": "Urea (46% N)",
+                "rate": 100.0,
+                "rate_unit": "kg/ha",
+                "timing": "Top dressing at 6 to 8 leaves, about 4 to 6 weeks after emergence",
+                "condition_matched": "maize-national-interim-01: applies to this crop in general",
+                "source": {
+                    "document": "B. T. Mudereri et al., Smart Fertiliser Recommendations for Maize in Rwanda, CGIAR Sustainable Farming Science Program Report, Nov. 2025",
+                    "section": "Table 2, treatment BR (blanket recommendation)",
+                    "page": "7",
+                    "url": "https://hdl.handle.net/10568/178714"
+                },
+                "explanation": "Interim: published national rate, not yet confirmed by RAB. National blanket recommendation as used in the RAB and CGIAR maize trials: 100 kg/ha of urea as top dressing. An older report lists 50 kg/ha of urea for the government recommendation (IFDC, 2018, Table 2), so this rate needs RAB's confirmation.",
+                "explanation_method": "rule_text"
+            }
+        ]
+    },
+    "inputs_used": {
+        "soil": {
+            "values": {},
+            "missing": [
+                "ph_water",
+                "organic_carbon_pct",
+                "total_nitrogen_pct"
+            ]
+        },
+        "site": {}
+    },
+    "warnings": [
+        {
+            "code": "FERTILISER_INTERIM",
+            "message": "The fertiliser rates are interim: national blanket rates copied from published sources, each with its page and link. RAB has not confirmed them yet, and they are the same for every field. Check with the local agronomist before applying."
+        }
+    ],
+    "disclaimer": "Decision support for extension officers and agronomists. It does not replace local field advice."
+}
+
+# ILLUSTRATIVE: the shape of the answer when no rule fits. Today every crop has an interim rule, so the service
+# only answers like this for a crop whose rules all need soil values that were not given.
+RESPONSE_FERTILISER_NO_RULE = {
+    "request_id": "example-0008",
+    "api_version": "1.5",
+    "rules_version": "rules-0.1-example",
+    "generated_at": "2026-11-30T14:31:00Z",
+    "location": None,
+    "fertiliser": {"crop": "maize", "status": "no_matching_rule", "engine_version": "rules-0.1-example", "items": []},
+    "inputs_used": {"soil": {"values": {}, "missing": ["ph_water", "organic_carbon_pct", "total_nitrogen_pct"]}},
+    "warnings": [{"code": "NO_GUIDELINE_RULE_FOUND",
+                  "message": "No fertiliser guideline rule fits this crop and soil, so no fertiliser advice is given."}],
+    "disclaimer": "Decision support for extension officers and agronomists. It does not replace local field advice.",
 }

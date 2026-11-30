@@ -12,7 +12,8 @@ import httpx
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ui_theme import hero, html  # noqa: E402
+import history  # noqa: E402
+from ui_theme import hero, html, side_card  # noqa: E402
 
 # Crops and class codes of the detection contract (docs/api_detect.md, section 2.2)
 CROPS = {
@@ -28,9 +29,9 @@ NAMES = {
 CROP_LABELS = {"maize": "🌽 Maize", "beans": "🫘 Beans", "cassava": "🌿 Cassava"}
 
 st.session_state.setdefault("detect_url", os.environ.get("DETECT_API_URL", "http://127.0.0.1:8002"))
-with st.sidebar:
+with side_card("page", "On this page", team=True):
     st.session_state["detect_url"] = st.text_input("Detection service URL", st.session_state["detect_url"])
-    st.caption("Diagnosis page only. Start the service from the Agriculture-CV repository with "
+    st.caption("Start the service from the Agriculture-CV repository with "
                "`uvicorn api.detect.main:app --port 8002`.")
 
 # Styles for this page only; the shared ones are in ui_theme.py
@@ -74,12 +75,14 @@ def show_result(res: dict) -> None:
         c = res["confidence"]
         shown = ">99%" if c > 0.99 else f"{c:.0%}"
         healthy = res["label"] == "HLT"
+        advice = ("No disease found in this photo. If the plant still looks unwell, ask an extension officer."
+                  if healthy else "Confirm with an extension officer before treating the field.")
         html(f"""
 <span class="result-badge {'ok' if healthy else 'alert'}">{'Looks healthy' if healthy else 'Problem detected'}</span>
 <div class="card-title" style="margin-top:12px">{name}</div>
 <div class="confidence"><div style="width:{c:.0%}"></div></div>
 <div class="muted">{shown} confidence</div>
-<p class="muted" style="margin-top:12px">Confirm with an extension officer before treating the field.</p>""")
+<p class="muted" style="margin-top:12px">{advice}</p>""")
     elif res["status"] == "uncertain":
         guess = (f'<p class="muted">Best guess (low confidence, do not act on it alone): {name}, '
                  f'{res["confidence"]:.0%}</p>') if name else ""
@@ -93,7 +96,7 @@ def show_result(res: dict) -> None:
 <p class="muted">Tip: one leaf filling the frame, in daylight, with the phone held still.</p>""")
 
 
-hero("Leaf diagnosis", "What is <em>harming</em> my crop?",
+hero("Pest and disease detection", "What is <em>harming</em> my crop?",
      "Pick the crop, then photograph one leaf in daylight, filling the frame. The crop's own model "
      "checks it for diseases and pests.")
 st.write("")
@@ -136,6 +139,7 @@ with result_col:
             html('<div class="card-head">Result <b>···</b></div>')
             st.image(photo, width="stretch")
             show_result(res)
+            history.remember(history.diagnosis_record(res, crop, data))
         else:
             chips = "".join(f'<span class="chip{" on" if c == "HLT" else ""}">{NAMES[c]}</span>' for c in CROPS[crop])
             html(f"""

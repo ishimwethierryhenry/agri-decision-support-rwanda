@@ -4,7 +4,7 @@ This folder holds the recommendation service and the fertiliser rule engine.
 
 | File | What it is |
 | --- | --- |
-| `service.py` | FastAPI service for `GET /v1/health`, `GET /v1/metadata` and `POST /v1/recommend` (contract in `docs/api_contracts.md`). |
+| `service.py` | FastAPI service (contract 1.5 in `docs/api_contracts.md`): `GET /v1/health`, `GET /v1/metadata`, `POST /v1/recommend` (expert rules, district or point), `POST /v1/recommend/point` (the map's one answer; `include_fertiliser: false` leaves the fertiliser out) and, since 30 Nov 2026, `POST /v1/fertiliser` (the fertiliser for one crop on its own). |
 | `district_profiles.json` | District summaries the service reads: CIAT elevation (median, 10th and 90th percentile), NASA POWER season normals (season B from 1 Feb to 30 Jun), crop shares, and how B1 scored in each district in `reports/eval_v1`. No farm-level data. |
 | `build_district_profiles.py` | Rebuilds `district_profiles.json` from Part A's files and the official evaluation. Run it when Part A updates the data or a new evaluation is committed. |
 | `fertiliser_engine.py`, `rules/fertiliser_rules.yaml` | Fertiliser rule engine. Until the RAB guideline is confirmed, the rules file holds interim national rates copied from published sources (page and link for each), served with the label "Interim". |

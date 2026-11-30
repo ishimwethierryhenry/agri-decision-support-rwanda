@@ -46,7 +46,9 @@ CSS = """
           transition: transform .18s, box-shadow .18s; animation: kc-fade .5s ease both; }
 .kc-var:hover { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(31,42,31,.13); }
 .kc-var.fit { border-color: #cfe5a8; box-shadow: 0 4px 14px rgba(106,158,18,.10); }
-.kc-var.off { opacity: .66; }
+/* a variety that does not fit the field: faded picture and dashed border, text at full contrast (WCAG AA) */
+.kc-var.off { background: #f7f8f4; border-style: dashed; }
+.kc-var.off .kc-pic { opacity: .5; }
 .kc-pic { height: 70px; display: flex; align-items: center; justify-content: center; border-radius: 12px;
           background: radial-gradient(circle at 50% 60%, #ffffff 0%, #f1f5ea 75%); margin-bottom: 8px; }
 .kc-pic svg { height: 62px; width: auto; }
@@ -200,7 +202,7 @@ def profile_html(crop: str, elevation_m: Optional[float], uid: str) -> tuple:
     inputs = prof["inputs"]
     bottom = (note + '<div class="kc-row2">'
               f'<div class="kc-box"><b>Watch out for</b><p>{watch["text"]} {_ref(numbers, watch["source"])} '
-              'For a check from a leaf photo, open Diagnosis in the top bar.</p></div>'
+              'For a check from a leaf photo, open Pest and disease detection in the top bar.</p></div>'
               f'<div class="kc-box sns"><b>{inputs["title"]}</b><p>{inputs["text"]} {_ref(numbers, inputs["source"])}'
               '</p></div></div>'
               '<div class="kc-src"><b>Sources</b><br>'

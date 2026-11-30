@@ -1,7 +1,9 @@
-"""Smoke tests for the map page and the app navigation. Run from the repo root: python -m pytest 03-shared/tests -q
+"""Smoke tests for the Crop recommendation page (pages/map.py) and the app navigation. Run from the repo root:
+python -m pytest 03-shared/tests -q
 
 The map itself is a browser component, so these tests set the point with the coordinate boxes below the map,
-which go through the same code as a click.
+which go through the same code as a click. Since 30 Nov 2026 the page has a second way in, typed details, and the
+fertiliser is on its own page (test_fertiliser_page.py).
 """
 import re
 from pathlib import Path
@@ -58,14 +60,67 @@ def _type_point(at, lat, lon):
     return at
 
 
-def test_app_opens_on_the_map_page():
+def test_app_opens_on_home_with_the_map_one_click_away():
     at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=60)
     at.run()
     assert not at.exception
-    assert any("Which <em>crop</em> fits this field?" in m.value for m in at.markdown)       # hero of the map page
-    at.switch_page("pages/recommendation.py").run()
+    at.switch_page("pages/map.py").run()
     assert not at.exception
-    assert any("What should I <em>plant</em> in my district?" in m.value for m in at.markdown)
+    assert any("Which <em>crop</em> fits this field?" in m.value for m in at.markdown)       # hero of the map page
+    at.switch_page("pages/fertiliser.py").run()
+    assert not at.exception
+    assert any("How much <em>fertiliser</em> for my crop?" in m.value for m in at.markdown)
+
+
+def test_top_bar_has_no_model_scores():
+    """Client review of 30 Nov 2026: the top bar names the pages as the client does; Model scores leaves it
+    (pages/scores.py stays for the team) and the crop and fertiliser recommendations are separate. Home comes first,
+    and the app opens on it."""
+    at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=60)
+    at.run()
+    assert not at.exception
+    labels = [p.proto.label for p in at.get("page_link")]
+    assert labels[:5] == ["Home", "Crop recommendation", "Fertiliser recommendation", "Pest and disease detection",
+                          "History"]                                    # the top bar; the Home page's own links follow
+    assert "Model scores" not in labels
+    assert (DASH / "pages" / "scores.py").exists()
+
+
+def test_fertiliser_button_opens_the_fertiliser_page_with_that_crop():
+    at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=60)
+    at.run()
+    at.switch_page("pages/map.py").run()
+    assert _answer(at) == ["Irish potato"]
+    at.button(key="map_fert_irish_potato").click().run()
+    assert not at.exception
+    assert any("How much <em>fertiliser</em> for my crop?" in m.value for m in at.markdown)
+    assert at.radio(key="pills_fert_mode").value == "Use the map"
+    assert at.selectbox(key="fert_crop_map").value == "irish_potato"
+    assert "- **NPK 17-17-17**: 300 kg/ha" in [m.value for m in at.markdown]
+
+
+def test_map_names_the_four_pilot_districts_and_has_a_legend():
+    """Client review of 30 Nov 2026: the pilot districts were hard to tell apart. Their names are written on the
+    map, inside their own outline, and a one-line legend sits under it. No surveyed field's GPS point is shown."""
+    import sys
+    from types import SimpleNamespace
+    sys.path.insert(0, str(DASH))
+    sys.path.insert(0, str(DASH.parents[1] / "01-crop-recommendation" / "src" / "recommendation"))
+    import pandas as pd
+    import map_model as mm
+    import map_ui
+    districts = mm.Districts.load()
+    labels = map_ui.pilot_labels(districts.geojson)
+    assert [name for name, _, _ in labels] == ["Musanze", "Nyabihu", "Nyagatare", "Ruhango"]
+    for name, lat, lon in labels:
+        assert districts.at(lat, lon) == name
+    no_blocks = pd.DataFrame(columns=["District", "lat", "lon", "n_fields"])
+    html = map_ui.build_map(SimpleNamespace(districts=districts, blocks=no_blocks)).get_root().render()
+    assert html.count('class=\\"pilot-label\\"') == 4 and all(name in html for name, _, _ in labels)
+    assert map_ui.LEGEND == "Green: the four pilot districts. Dots: 2 km blocks with surveyed fields."
+    at = _page()
+    captions = [c.value for c in at.caption]
+    assert map_ui.LEGEND in captions and any("CC BY 4.0" in c for c in captions)
 
 
 def test_default_point_shows_one_answer_with_its_confidence():
@@ -91,13 +146,15 @@ def test_evaluation_view_shows_both_methods():
     assert "**Tested scores (macro-F1, 0 to 1, protocol 1.4)**" in [m.value for m in at.markdown]
 
 
-def test_fertiliser_for_the_recommended_crop_is_interim_and_cited():
+def test_crop_page_has_no_fertiliser_cards_but_a_button_per_crop():
+    """Client review of 30 Nov 2026: a farmer may want a crop with no fertiliser (manure or compost), so the
+    fertiliser is on its own page (test_fertiliser_page.py checks its rates, Interim label and sources)."""
     at = _page()
-    pick = _answer(at)[0]
     text = " ".join(m.value for m in at.markdown)
-    assert f"Fertiliser for {pick} <b>" in text and "kg/ha" in text
-    assert any(w.value.startswith("Interim rates") for w in at.warning)
-    assert any(c.value.startswith("Source: ") and "[link](https://" in c.value for c in at.caption)
+    assert "Fertiliser for" not in text and "kg/ha" not in text
+    assert not any(w.value.startswith("Interim rates") for w in at.warning)
+    assert not any("Fertiliser rates are interim" in m.value for m in at.markdown)       # nor in the notes
+    assert [b.label for b in at.button] == ["Use these coordinates", "Get fertiliser advice for Irish potato"]
 
 
 def test_page_opens_on_the_tested_season_and_other_seasons_get_no_answer():
@@ -147,7 +204,8 @@ def test_ruhango_point_where_two_crops_fit_gives_both():
     assert _answer(at) == ["Beans or Maize"] and _confidence(at) == ["High"]
     text = " ".join(m.value for m in at.markdown)
     assert "the crop planted was one of these two about 9 times out of 10" in text
-    assert "Fertiliser for Beans <b>" in text and "Fertiliser for Maize <b>" in text
+    assert "Fertiliser for" not in text
+    assert [b.label for b in at.button][1:] == ["Get fertiliser advice for Beans", "Get fertiliser advice for Maize"]
 
 
 def test_crop_profile_follows_the_answer():
@@ -157,7 +215,7 @@ def test_crop_profile_follows_the_answer():
     assert "Get to know Irish potato" in text and ">Ibirayi<" in text and "Solanum tuberosum" in text
     assert "15 of 15 fit a field at 2,284 m" in text and ">Kinigi<small>1983</small>" in text
     assert "Smart Nkunganire System" in text and 'class="kc-scene"' in text
-    assert [e.label for e in at.expander][-1] == "7 more varieties"
+    assert "7 more varieties" in [e.label for e in at.expander]     # the rules' expander comes after it since 30 Nov
 
 
 def test_two_crop_answer_gets_one_profile_tab_per_crop():
@@ -228,3 +286,54 @@ def test_scores_page_shows_every_model():
     at.selectbox(key="scores_other").set_value("XGB[all_sat]").run()
     assert not at.exception and "XGBoost, all + satellite inputs F1" in at.dataframe[4].value.columns
     assert any("Logistic Regression the most on average" in c.value for c in at.caption)
+
+
+# ------------------------------------------------------------ the second way in: typed details (30 Nov 2026)
+def _typed(at, district, season="B", lat=None, lon=None):
+    if at.radio(key="pills_crop_mode").value != "Type the details":
+        at.radio(key="pills_crop_mode").set_value("Type the details").run()
+    at.selectbox(key="typed_district").set_value(district)
+    at.selectbox(key="typed_season").set_value(season)
+    at.number_input(key="typed_lat").set_value(lat)
+    at.number_input(key="typed_lon").set_value(lon)
+    at.button[0].click().run()
+    assert not at.exception
+    return at
+
+
+def test_typed_coordinates_get_the_map_answer_for_that_point():
+    at = _typed(_page(), "Ruhango", lat=-2.196, lon=29.592)
+    assert _place(at)[0].startswith("Ruhango (Southern Province)")
+    assert _answer(at) == ["Beans or Maize"] and _confidence(at) == ["High"]      # as on the map, same rules
+    assert [b.label for b in at.button][1:] == ["Get fertiliser advice for Beans", "Get fertiliser advice for Maize"]
+    at = _typed(at, "Musanze", season="A", lat=-1.458, lon=29.556)
+    assert _answer(at) == ["No answer for this season"] and _confidence(at) == []
+    at = _typed(at, "Musanze", lat=-1.692, lon=29.538)                             # a point in Nyabihu
+    assert _place(at)[0].startswith("Nyabihu") and any("not Musanze" in i.value for i in at.info)
+
+
+def test_typed_district_alone_gets_the_district_level_answer_of_the_rules():
+    at = _typed(_page(), "Nyabihu")
+    assert _place(at) == ["District-level answer from the expert rules: Nyabihu, Season B (Feb to Jun)"]
+    assert _answer(at) == ["Irish potato"]                     # B1 tested at 0.65 in Nyabihu: medium at best
+    assert _html(at, r'class="result-badge \w+">(\w+) reliability<') == ["Medium"]
+    assert "Get fertiliser advice for Irish potato" in [b.label for b in at.button]
+    assert "What the expert rules say" in [e.label for e in at.expander]
+
+
+def test_typed_district_never_shows_one_crop_with_a_low_reliability():
+    """The map's honesty rule: in Nyagatare the rules scored 0.09 when tested, so there is no answer, and the ranked
+    crops wait in a closed expander."""
+    at = _typed(_page(), "Nyagatare")
+    assert _answer(at) == ["No reliable answer for this district and season."]
+    assert any("Please ask the local agronomist." in m.value for m in at.markdown)
+    assert not [b for b in at.button if b.label.startswith("Get fertiliser advice")]
+    rules = [e for e in at.expander if e.label == "What the expert rules say"]
+    assert len(rules) == 1 and not rules[0].proto.expanded
+    assert any(m.value.startswith("**1. ") and "score" in m.value for m in rules[0].markdown)
+    assert _answer(_typed(at, "Musanze", season="A")) == ["No reliable answer for this district and season."]
+
+
+def test_typed_coordinates_need_both_numbers():
+    at = _typed(_page(), "Musanze", lat=-1.458)
+    assert [e.value for e in at.error] == ["Give both the latitude and the longitude, or neither."]

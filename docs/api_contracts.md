@@ -1,6 +1,6 @@
 # API contracts
 
-**Status:** 1.4, 25 November 2026, by Thierry (Part B, ML and Geospatial). First proposed on 20 October 2026, updated on 28 October and 18 November 2026, final as 1.0 on 23 November 2026. Version 1.1 only adds optional fields, for the tuned model now on the map. Version 1.2 changes no field: the point route lets the method that names the right crop first more often answer in each district. Version 1.3 adds optional fields: the point route gives one crop, or two crops that fit about equally, with the confidence of answers like it, and no answer where nothing tested is reliable enough. Version 1.4 changes no field: the model on the map is now the Random Forest of the third round of tuning, on field + satellite inputs with one weight per crop (section 9). Both recommendation interfaces are implemented in `01-crop-recommendation/src/recommendation/service.py` and checked by the tests in section 2.6. The crop health diagnosis interface belongs to the CV sub-team and joins this document when the two dashboards are merged.
+**Status:** 1.5, 30 November 2026, by Thierry (Part B, ML and Geospatial). First proposed on 20 October 2026, updated on 28 October and 18 November 2026, final as 1.0 on 23 November 2026. Version 1.1 only adds optional fields, for the tuned model now on the map. Version 1.2 changes no field: the point route lets the method that names the right crop first more often answer in each district. Version 1.3 adds optional fields: the point route gives one crop, or two crops that fit about equally, with the confidence of answers like it, and no answer where nothing tested is reliable enough. Version 1.4 changes no field: the model on the map is now the Random Forest of the third round of tuning, on field + satellite inputs with one weight per crop (section 9). Version 1.5 adds `POST /v1/fertiliser`, the fertiliser for one crop on its own (section 3b), and the optional `include_fertiliser` flag of the point route, because the client asked on 30 November 2026 to keep crop and fertiliser recommendations apart. The recommendation interfaces are implemented in `01-crop-recommendation/src/recommendation/service.py` and checked by the tests in section 2.6. The crop health diagnosis interface belongs to the CV sub-team and joins this document when the two dashboards are merged.
 
 **Reviewers:** Arsene (Part A) for the inputs and the season decision. Anny and Gabin (CV sub-team) for section 1 when their service joins.
 
@@ -13,10 +13,11 @@ The examples of `POST /v1/recommend` are placeholders that show the shape. The e
 | # | Interface | Method and route | Status |
 | --- | --- | --- | --- |
 | 1 | Crop and fertiliser recommendation (expert rules, district or point) | `POST /v1/recommend` | Implemented |
-| 2 | One recommendation for a point, with a confidence level | `POST /v1/recommend/point` | Implemented, new in 1.0, model updated in 1.1 and 1.4, choice of method updated in 1.2, confidence by situation in 1.3 |
+| 2 | One recommendation for a point, with a confidence level | `POST /v1/recommend/point` | Implemented, new in 1.0, model updated in 1.1 and 1.4, choice of method updated in 1.2, confidence by situation in 1.3, `include_fertiliser` flag in 1.5 |
 | 3 | Service metadata | `GET /v1/metadata` | Implemented |
 | 4 | Service health | `GET /v1/health` | Implemented |
 | 5 | Crop health diagnosis | `POST /v1/diagnose` | Owned by the CV sub-team, added when the two dashboards are merged |
+| 6 | Fertiliser for one crop | `POST /v1/fertiliser` | Implemented, new in 1.5 (section 3b) |
 
 ## 1. Conventions shared by both services (to agree with the CV sub-team)
 
@@ -46,7 +47,7 @@ These are proposals. The goal is that the dashboard can call both services the s
 | Responsible workstream | Crop recommendation (ML and Geospatial, Part B), with the shared dashboard |
 | Purpose | An extension officer gives a location, a season and optional soil test values. The service returns ranked crops with reasons and a reliability level, and fertiliser guidance for one crop with the source of each rule. |
 | Method and route | `POST /v1/recommend` |
-| Contract version | 1.4. This route has not changed since 1.0, final for the practicum. |
+| Contract version | 1.5. This route has not changed since 1.0, final for the practicum. |
 
 ### 2.1 Input fields
 
@@ -141,7 +142,7 @@ Example response (placeholders only):
 ```json
 {
   "request_id": "example-0001",
-  "api_version": "1.0",
+  "api_version": "1.5",
   "model_version": null,
   "rules_version": "rules-0.1-example",
   "generated_at": "2026-10-21T08:00:00Z",
@@ -263,7 +264,7 @@ Example response when the service abstains:
 ```json
 {
   "request_id": "example-0002",
-  "api_version": "1.0",
+  "api_version": "1.5",
   "model_version": null,
   "rules_version": "rules-0.1-example",
   "generated_at": "2026-10-21T08:05:00Z",
@@ -353,14 +354,14 @@ FastAPI answers validation errors in its own format by default. The service repl
 
 - Farm-level coordinates can identify a household. Request logs keep coordinates rounded to two decimals (about 1 km) and keep no names or contact details. This is proposed, and the team should confirm it.
 - Soil values are not personal data.
-- The prototype stores no requests after answering.
+- The service stores no requests after answering. Since 30 Nov 2026 the dashboard keeps a local history of the answers it showed to a named user (`03-shared/dashboard/history.py`, SQLite in `03-shared/dashboard/.history/`, never committed). It keeps a place only for a point the user clicked or typed, rounded to two decimals, and never a survey field's GPS point.
 - Do not commit real farmer data or raw datasets to the repository. See `CONTRIBUTING.md`.
 
 ### 2.6 Test coverage
 
-- Contract tests: `03-shared/tests/test_recommend_contract.py` (38 checks: examples validate, range and location rules, abstain rules, rank order, every fertiliser item needs a source, error envelope, stub server behaviour, and the point interface of section 3).
-- Service tests: `01-crop-recommendation/tests/test_recommend_service.py` (36 checks on the real service, including that `POST /v1/recommend/point` gives the same answer as the dashboard map).
-- Run from the repository root: `python -m pytest 01-crop-recommendation/tests 03-shared/tests -q` (249 tests pass on 23 Nov 2026 with the pinned library versions).
+- Contract tests: `03-shared/tests/test_recommend_contract.py` (51 checks: examples validate, range and location rules, abstain rules, rank order, every fertiliser item needs a source, error envelope, stub server behaviour, the point interface of section 3 and the fertiliser interface of section 3b).
+- Service tests: `01-crop-recommendation/tests/test_recommend_service.py` (50 checks on the real service, including that `POST /v1/recommend/point` gives the same answer as the dashboard map, and the fertiliser route of section 3b: crop only, crop with soil values, unknown crop, no matching rule, and `include_fertiliser: false`).
+- Run from the repository root: `python -m pytest 01-crop-recommendation/tests 03-shared/tests -q` (379 tests pass on 30 Nov 2026 with the pinned library versions).
 - Needs: `pip install -r 03-shared/dashboard/requirements.txt pytest`. The point route needs scikit-learn only; XGBoost is needed by the tests of the training code.
 - Integration tests with the diagnosis service: written when the two dashboards are merged.
 
@@ -369,11 +370,11 @@ FastAPI answers validation errors in its own format by default. The service repl
 | Field | Value |
 | --- | --- |
 | Interface name | One recommendation for a point |
-| Status | Implemented, new in 1.0. In 1.1 the trained model is the tuned Random Forest. In 1.2 the method that names the right crop first more often answers, which is the tuned Random Forest in all four districts. In 1.3 the confidence is how often answers like this one were right in testing, the answer can be two crops, and there is no answer instead of a low one. In 1.4 the model is the Random Forest of the third round of tuning (`RF[field_sat] steady+weights`). |
+| Status | Implemented, new in 1.0. In 1.1 the trained model is the tuned Random Forest. In 1.2 the method that names the right crop first more often answers, which is the tuned Random Forest in all four districts. In 1.3 the confidence is how often answers like this one were right in testing, the answer can be two crops, and there is no answer instead of a low one. In 1.4 the model is the Random Forest of the third round of tuning (`RF[field_sat] steady+weights`). In 1.5 the optional `include_fertiliser` flag can leave the fertiliser out. |
 | Responsible workstream | Crop recommendation (ML and Geospatial, Part B), with the shared dashboard |
 | Purpose | A user clicks or types a point in one of the four pilot districts. The service returns one crop (or two that fit about equally), a confidence level with plain reasons, the fertiliser for each crop, and the inputs it used. It is the same answer as the dashboard map, as the client asked on 19 Nov 2026: one recommendation and how sure we are, not a comparison of methods. |
 | Method and route | `POST /v1/recommend/point` |
-| Contract version | 1.4 |
+| Contract version | 1.5 |
 
 ### 3.1 How the answer is made
 
@@ -392,7 +393,7 @@ FastAPI answers validation errors in its own format by default. The service repl
 
 A cell of the table with fewer than 30 tested fields takes the value of the four districts together. In season B the map shows today: one crop with `high` confidence in most of Musanze (91% of the area) and Nyagatare (78%); one crop with `medium` confidence in most of Nyabihu (95%) and Ruhango (90%), and where the nearest surveyed field is more than 5 km away; two crops with `high` confidence where they fit about equally (2 to 10% of each district); and no answer for under 1% of Nyagatare. When the rules answer (no district today), the level comes from their district hit rate as in 1.2, and a level that would be `low` gives no answer. `lowered_by` says in plain words what makes the point less sure than the best case.
 
-6. **Fertiliser** for the recommended crop, from the same rule engine as section 2 (interim national rates until the RAB guideline is in), and since 1.3 for the second crop of a two-crop answer in `fertiliser_second`.
+6. **Fertiliser** for the recommended crop, from the same rule engine as section 2 (interim national rates until the RAB guideline is in), and since 1.3 for the second crop of a two-crop answer in `fertiliser_second`. Since 1.5, `include_fertiliser: false` leaves both out, and `POST /v1/fertiliser` (section 3b) gives the fertiliser of a crop on its own.
 
 ### 3.2 Input fields
 
@@ -403,6 +404,7 @@ A cell of the table with fewer than 30 tested fields takes the value of the four
 | `season` | string | yes | `A`, `B` or `C` | Only season B was tested. Since 1.3, A and C get no answer (`abstain: true`) with the warnings `SEASON_NOT_EVALUATED` and `NO_RELIABLE_ANSWER`; until 1.2 they got the season B answer with `low` confidence. |
 | `elevation_m` | number | no | metres, 900 to 4,600 | Field elevation, for example from a phone GPS. If left out, the median GPS elevation of the CIAT fields in the block. |
 | `include_evaluation` | boolean | no, default false | | Also return both methods' rankings and tested scores, for evaluators. Users only need the recommendation. |
+| `include_fertiliser` | boolean | no, default true | | Added in 1.5. `false` gives the crop answer on its own: `fertiliser` and `fertiliser_second` are `null`, and the warnings `FERTILISER_INTERIM` and `NO_GUIDELINE_RULE_FOUND` are left out. |
 
 Unknown fields are rejected (a `district` field, for example).
 
@@ -438,8 +440,8 @@ Example request:
 | `recommendation.close_second` | string or null | Since 1.3, the second crop of a two-crop answer. Until 1.2, a crop that fit almost as well. |
 | `recommendation.alternatives` | list | The method's next crops, in order. |
 | `recommendation.why` | list, at least one | Plain sentences: why this method answers here, its hit rate, and for the rules, the checks behind the crop with their sources. |
-| `fertiliser` | object or null | Same object as section 2.2, always for `recommendation.crop`. |
-| `fertiliser_second` | object or null | Added in 1.3. The same for the second crop of a two-crop answer. |
+| `fertiliser` | object or null | Same object as section 2.2, always for `recommendation.crop`. `null` with `include_fertiliser: false` (since 1.5). |
+| `fertiliser_second` | object or null | Added in 1.3. The same for the second crop of a two-crop answer. `null` with `include_fertiliser: false` (since 1.5). |
 | `inputs_used` | object | `elevation_m` and `elevation_source`, `soil_texture`, `soil_0_20cm`, `field_data_from` (`n_ciat_fields` in the block and `distance_km` to it), `climate_season_b_2025`, `nisr_crop_shares`, and since 1.1 `satellite_at_field` (`srtm_elevation_m` in metres, `chirps_precip_mm` in mm from 1 February to 30 June 2025, `ndvi_annual` and `swir_ratio`, unitless indices of 2024). Units of `soil_0_20cm`: `ph` in water; `nitrogen` and `carbon_organic` in g/kg; `phosphorous_extractable` and `potassium_extractable` in mg/kg (ppm, as iSDAsoil gives them); `cation_exchange_capacity` in cmol(+)/kg; `sand`, `silt` and `clay` in percent. iSDAsoil predicts the three fractions separately, so they need not add up to 100 (the texture class scales them first). It never contains farm or block coordinates. |
 | `evaluation` | object or null | Only with `include_evaluation: true`: `model` (the trained model, `random_forest`), `model_ranking` and `rules_ranking` (crop and score), and `tested_main_score_new_fields` for both methods in the district, keyed by method. `xgboost_ranking` is kept for 1.0 clients and is `null` unless the model on the map is XGBoost. |
 | `warnings` | list | `code` and `message` pairs (section 6). |
@@ -451,7 +453,7 @@ Example response (a real answer of the service for a point in Nyagatare, with `r
 ```json
 {
   "request_id": "example-0004",
-  "api_version": "1.4",
+  "api_version": "1.5",
   "model_version": "RF[field_sat] steady+weights, trained on the 1,904 CIAT fields",
   "rules_version": "crops-0.1-draft+fertiliser-0.1-interim-2026-11-18",
   "generated_at": "2026-11-25T12:30:00Z",
@@ -588,7 +590,7 @@ Example response outside the pilot districts (a point in Kigali):
 ```json
 {
   "request_id": "example-0005",
-  "api_version": "1.0",
+  "api_version": "1.5",
   "model_version": "XGB[all], trained on the 1,904 CIAT fields",
   "rules_version": "crops-0.1-draft+fertiliser-0.1-interim-2026-11-18",
   "generated_at": "2026-11-23T08:01:00Z",
@@ -628,6 +630,140 @@ Example response outside the pilot districts (a point in Kigali):
 | A point in Rwanda but outside the four pilot districts | `200`, `abstain: true`, warning `OUTSIDE_PILOT_DISTRICTS`. |
 | A point inside the bounding box but outside Rwanda | `200`, `abstain: true`, warning `OUTSIDE_RWANDA`. |
 | The settings or data files of the model on the map are missing | `503`, `MODEL_UNAVAILABLE`. `POST /v1/recommend` still answers with the expert rules. |
+
+Errors use the envelope of section 2.4.
+
+## 3b. Interface 6: Fertiliser for one crop
+
+| Field | Value |
+| --- | --- |
+| Interface name | Fertiliser for one crop |
+| Status | Implemented, new in 1.5 |
+| Responsible workstream | Crop recommendation (ML and Geospatial, Part B), with the shared dashboard |
+| Purpose | The client asked on 30 November 2026 to keep crop and fertiliser recommendations apart, because a farmer may want a crop recommendation with no fertiliser, for example when using manure or compost. This route gives the fertiliser for a crop the user names, on its own. It uses the same rule engine and rule file as the other routes, so a crop gets the same fertiliser object everywhere. |
+| Method and route | `POST /v1/fertiliser` |
+| Contract version | 1.5 |
+
+### 3b.1 Input fields
+
+| Field | Type | Required | Unit and valid range | Notes |
+| --- | --- | --- | --- | --- |
+| `crop` | string | yes | lower case code from `GET /v1/metadata` | The crop to give fertiliser advice for. |
+| `soil` | object | no | the fields and ranges of section 2.1 | The same soil test values as `POST /v1/recommend`. A rule that needs a soil value that was not given does not match. |
+| `district` | string | no | name from `GET /v1/metadata` | Case-insensitive. Echoed in `location`. |
+| `lat`, `lon` | numbers | no, together | as in section 2.1 | Matched to the nearest pilot district centre, as in `POST /v1/recommend`, and echoed in `location`. |
+
+Unknown fields are rejected. Today the place does not change the advice: the interim rates are national, the same for every field.
+
+Example request (crop only):
+
+```json
+{
+  "crop": "maize"
+}
+```
+
+Example request (crop with soil test values and a district):
+
+```json
+{
+  "crop": "irish_potato",
+  "district": "Musanze",
+  "soil": {
+    "ph_water": 5.4,
+    "organic_carbon_pct": 2.1
+  }
+}
+```
+
+### 3b.2 Output fields
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `request_id`, `api_version`, `rules_version`, `generated_at`, `disclaimer` | | As in section 2.2. |
+| `location` | object or null | The district or point of the request, as in section 2.2. `null` when none was given. |
+| `fertiliser` | object | The same object as `fertiliser` in section 2.2: `crop`, `status` (`ok`, or `no_matching_rule` with no items), `engine_version` and `items`, each item with its `source`. |
+| `inputs_used.soil` | object | The soil test values used (source `user`) and the key values that are missing. |
+| `warnings` | list | `FERTILISER_INTERIM` while the rates are interim, `NO_GUIDELINE_RULE_FOUND` when no rule fits, and the location warnings of section 6. |
+
+Example response (a real answer of the service for maize, with `request_id` and `generated_at` fixed):
+
+```json
+{
+  "request_id": "example-0007",
+  "api_version": "1.5",
+  "rules_version": "crops-0.1-draft+fertiliser-0.1-interim-2026-11-18",
+  "generated_at": "2026-11-30T14:30:00Z",
+  "location": null,
+  "fertiliser": {
+    "crop": "maize",
+    "status": "ok",
+    "engine_version": "0.2.0+rules-0.1-interim-2026-11-18",
+    "items": [
+      {
+        "input_type": "compound_fertiliser",
+        "product": "DAP (18-46-0)",
+        "rate": 100.0,
+        "rate_unit": "kg/ha",
+        "timing": "At planting",
+        "condition_matched": "maize-national-interim-01: applies to this crop in general",
+        "source": {
+          "document": "B. T. Mudereri et al., Smart Fertiliser Recommendations for Maize in Rwanda, CGIAR Sustainable Farming Science Program Report, Nov. 2025",
+          "section": "Table 2, treatment BR (blanket recommendation)",
+          "page": "7",
+          "url": "https://hdl.handle.net/10568/178714"
+        },
+        "explanation": "Interim: published national rate, not yet confirmed by RAB. National blanket recommendation as used in the RAB and CGIAR maize trials: 100 kg/ha of DAP at planting.",
+        "explanation_method": "rule_text"
+      },
+      {
+        "input_type": "nitrogen",
+        "product": "Urea (46% N)",
+        "rate": 100.0,
+        "rate_unit": "kg/ha",
+        "timing": "Top dressing at 6 to 8 leaves, about 4 to 6 weeks after emergence",
+        "condition_matched": "maize-national-interim-01: applies to this crop in general",
+        "source": {
+          "document": "B. T. Mudereri et al., Smart Fertiliser Recommendations for Maize in Rwanda, CGIAR Sustainable Farming Science Program Report, Nov. 2025",
+          "section": "Table 2, treatment BR (blanket recommendation)",
+          "page": "7",
+          "url": "https://hdl.handle.net/10568/178714"
+        },
+        "explanation": "Interim: published national rate, not yet confirmed by RAB. National blanket recommendation as used in the RAB and CGIAR maize trials: 100 kg/ha of urea as top dressing. An older report lists 50 kg/ha of urea for the government recommendation (IFDC, 2018, Table 2), so this rate needs RAB's confirmation.",
+        "explanation_method": "rule_text"
+      }
+    ]
+  },
+  "inputs_used": {
+    "soil": {
+      "values": {},
+      "missing": [
+        "ph_water",
+        "organic_carbon_pct",
+        "total_nitrogen_pct"
+      ]
+    },
+    "site": {}
+  },
+  "warnings": [
+    {
+      "code": "FERTILISER_INTERIM",
+      "message": "The fertiliser rates are interim: national blanket rates copied from published sources, each with its page and link. RAB has not confirmed them yet, and they are the same for every field. Check with the local agronomist before applying."
+    }
+  ],
+  "disclaimer": "Decision support for extension officers and agronomists. It does not replace local field advice."
+}
+```
+
+### 3b.3 Validation and errors
+
+| Case | Behaviour |
+| --- | --- |
+| Missing `crop`, wrong type, unknown field, `lat` without `lon` | `422`, `VALIDATION_ERROR`. |
+| Crop not in the metadata list | `422`, `UNSUPPORTED_CROP`. |
+| District not in the metadata list | `422`, `UNKNOWN_DISTRICT`. |
+| `lat` or `lon` outside the Rwanda bounding box | `422`, `OUT_OF_BOUNDS`. |
+| No fertiliser rule fits | `200`, `fertiliser.status: "no_matching_rule"`, no items, warning `NO_GUIDELINE_RULE_FOUND`. The service never invents a rate. |
 
 Errors use the envelope of section 2.4.
 
@@ -677,13 +813,13 @@ Added in 1.0 for `POST /v1/recommend/point`: `FIELD_DATA_FAR` (no CIAT field wit
 
 ## 7. The service and the stub server
 
-**The service (real answers).** `01-crop-recommendation/src/recommendation/service.py` implements the four interfaces of this file. `POST /v1/recommend`, metadata and health run on the B1 expert rules and the fertiliser engine. `POST /v1/recommend/point` runs `01-crop-recommendation/src/recommendation/map_model.py`, the same code as the dashboard map; it needs the files listed in that folder's README, and it trains the model on its first request (scikit-learn, a few seconds). It reads `district_profiles.json` (district elevation, NASA POWER season normals with season B from 1 February to 30 June, and B1's tested score per district, no farm-level data), so it needs no raw data at run time. Run it from the repository root with:
+**The service (real answers).** `01-crop-recommendation/src/recommendation/service.py` implements the four interfaces of this file. `POST /v1/recommend`, metadata and health run on the B1 expert rules and the fertiliser engine; `POST /v1/fertiliser` (since 1.5) runs the fertiliser engine alone. `POST /v1/recommend/point` runs `01-crop-recommendation/src/recommendation/map_model.py`, the same code as the dashboard map; it needs the files listed in that folder's README, and it trains the model on its first request (scikit-learn, a few seconds). It reads `district_profiles.json` (district elevation, NASA POWER season normals with season B from 1 February to 30 June, and B1's tested score per district, no farm-level data), so it needs no raw data at run time. Run it from the repository root with:
 
 ```
 python -m uvicorn service:app --app-dir 01-crop-recommendation/src/recommendation --port 8001
 ```
 
-**Stub (placeholder answers).** `03-shared/apis/stub_app.py` is a small FastAPI app that validates requests with the real models and returns placeholder data marked `STUB_RESPONSE`, for both recommendation routes. It exists so the dashboard and the CV team can test without the models. Run it with:
+**Stub (placeholder answers).** `03-shared/apis/stub_app.py` is a small FastAPI app that validates requests with the real models and returns placeholder data marked `STUB_RESPONSE`, for both recommendation routes and for `POST /v1/fertiliser`. It exists so the dashboard and the CV team can test without the models. Run it with:
 
 ```
 cd 03-shared/apis
@@ -702,7 +838,7 @@ Then open http://127.0.0.1:8001/docs for the interactive page.
 | 4 | Units the extension officers actually have on soil test reports (percent, mg per kg, cmol per kg). | **Open:** Prof. Okeyo, through the primary contact. The units of section 2.1 stay until then. |
 | 5 | Minimum score for abstaining and the reliability thresholds. | **Decided:** abstain below 0.5; `medium` on `POST /v1/recommend` needs B1's tested macro-F1 of at least 0.5 in the district; the confidence thresholds of the point route are in section 3.1. |
 | 6 | Does `district_default` soil exist? | **Decided:** no. `POST /v1/recommend` only uses soil values given by the user; the point route takes soil from the nearest CIAT block. |
-| 7 | Is rounding coordinates in logs enough for privacy? | **Decided:** the prototype keeps no request logs (section 2.5), and the point route never returns farm or block coordinates. |
+| 7 | Is rounding coordinates in logs enough for privacy? | **Decided:** the service keeps no request logs (section 2.5), and the point route never returns farm or block coordinates. The dashboard's history (since 30 Nov 2026) keeps only points the user chose, rounded to two decimals. |
 | 8 | Other seasons than B? | **Decided with Part A, 23 Nov 2026:** no. The only labelled data, CIAT 2025, is season B; collecting labels for A or C is out of scope. Seasons A and C are answered for season B with a warning and a low level. |
 
 ## 9. Change log
@@ -718,6 +854,7 @@ Then open http://127.0.0.1:8001/docs for the interactive page.
 | 1.2 | 2026-11-25 | The point route chooses the method that answers in each district by first crop right on new fields in testing (ahead by more than 0.01, otherwise the rules), the measure the confidence level already uses, instead of the main score. In Nyabihu the tuned Random Forest now answers instead of the rules (first crop right 74% against 66%), so `recommendation.method` there is `random_forest` and the reasons in `why` say it in those words. No field changes, so 1.1 clients still work. The `low` row of the confidence table now also names one reason to lower a hit rate below 0.75. `POST /v1/recommend` is unchanged. |
 | 1.3 | 2026-11-25 | The point route gives one crop, or two crops that fit about equally, with the confidence of answers like it in testing (same district, same kind of answer, field data from about as far away; `reports/map_confidence`), and no answer (`abstain: true`, warning `NO_RELIABLE_ANSWER`) for a season other than B, beyond 20 km from any surveyed field, or when even the answer's tested rate is below 0.50. A farmer never gets one crop with a `low` confidence. New optional fields: `recommendation.kind`, `recommendation.crops`, `recommendation.confidence.basis`, `tested_fields` and `situation`, and `fertiliser_second`. `close_second` is now the second crop of a two-crop answer. Behaviour change for 1.2 clients: season A or C requests now abstain instead of answering with `low`. A second example (`RESPONSE_POINT_TWO_CROPS` in `03-shared/apis/recommend_examples.py`) shows a two-crop answer. `POST /v1/recommend` is unchanged. |
 | 1.4 | 2026-11-25 | The model on the map and behind the point route is now the Random Forest on field + satellite inputs of the third round of tuning, with one weight per crop at decision time (`RF[field_sat] steady+weights`, `reports/tuning_v3/final_model.json`), as decision 2 of `docs/training_protocol.md` section 13 requires. The confidence table (`reports/map_confidence`) was measured again for it. No field changes, so 1.3 clients still work; `model_version` and the numbers in the answers change. `POST /v1/recommend` is unchanged. |
+| 1.5 | 2026-11-30 | Fertiliser on its own route; include_fertiliser flag. New `POST /v1/fertiliser` (section 3b): the fertiliser for one crop, with optional soil test values and an optional district or point, as the same fertiliser object as the other routes plus `api_version` and `warnings` (client review of 30 Nov 2026: crop and fertiliser recommendations are separate, because a farmer may use manure or compost). New optional `include_fertiliser` on `POST /v1/recommend/point` (default `true`): with `false`, `fertiliser` and `fertiliser_second` are `null`. All changes are additive, so 1.4 clients still work. Every example now carries `api_version` 1.5. |
 
 ## Review checklist
 
@@ -725,5 +862,5 @@ Confirm that field naming, units, error behavior, and confidence semantics match
 
 - [ ] Anny and Gabin reviewed section 1 and the diagnosis side (when the two dashboards are merged)
 - [ ] Arsene reviewed the inputs, soil units and the season decision
-- [x] Contract and service tests pass (`python -m pytest 01-crop-recommendation/tests 03-shared/tests -q`, the full suite on 25 Nov 2026)
+- [x] Contract and service tests pass (`python -m pytest 01-crop-recommendation/tests 03-shared/tests -q`, the full suite on 30 Nov 2026)
 - [x] Status changed to Final 1.0 for the implemented interfaces

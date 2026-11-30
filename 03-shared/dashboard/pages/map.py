@@ -16,6 +16,11 @@ crop with a low confidence.
 Since 26 Nov 2026 a crop profile follows the answer (crop_ui.py): an animated drawing of the crop, its names in
 English, Kinyarwanda and Latin, short facts, and the varieties released in Rwanda, those that fit the field's
 elevation first, each drawn in its own colours, with numbered sources.
+Since 30 Nov 2026 (client review) this is the Crop recommendation page, with two ways in: "Use the map" (the flow
+above) or "Type the details" (district, season, and if known the coordinates, elevation and soil test values). Typed
+coordinates inside a pilot district get exactly the map's answer for that point. A district alone gets the
+district-level answer of the expert rules (POST /v1/recommend, through the sidebar's data source), and never one crop
+with a low reliability. Fertiliser is on its own page: a button under the answer opens it for each crop.
 """
 import sys
 from pathlib import Path
@@ -27,82 +32,48 @@ SERVICE_DIR = Path(__file__).resolve().parents[3] / "01-crop-recommendation" / "
 if str(SERVICE_DIR) not in sys.path:
     sys.path.insert(0, str(SERVICE_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import client  # noqa: E402
 import crop_ui  # noqa: E402
+import fert_ui  # noqa: E402
+import history  # noqa: E402
 import map_model as mm  # noqa: E402
 import rec_ui as ui  # noqa: E402
-from ui_theme import hero  # noqa: E402
+import rules_ui  # noqa: E402
+from map_ui import PILOTS, PROVINCES, pick_point, recommender  # noqa: E402
+from recommend_schemas import LAT_MAX, LAT_MIN, LON_MAX, LON_MIN  # noqa: E402  (client puts apis/ on the path)
+from ui_theme import hero, side_card  # noqa: E402
 
-try:
-    import folium
-    from streamlit_folium import st_folium
-except ImportError:  # the page still works with typed coordinates
-    folium = None
-
-PILOTS = ["Musanze", "Nyabihu", "Nyagatare", "Ruhango"]
-PROVINCES = {"North": "Northern Province", "West": "Western Province", "East": "Eastern Province",
-             "South": "Southern Province"}
-START = {"lat": -1.458, "lon": 29.556}  # a 2 km block in Musanze with many CIAT fields
-
-
-@st.cache_resource(show_spinner=f"Training the {mm.MODEL_LABEL} on the 1,904 CIAT fields (a few seconds, only once)...")
-def recommender() -> mm.MapRecommender:
-    return mm.MapRecommender.load()
+MODES = ["Use the map", "Type the details"]
+FERTILISER_NOTES = {"FERTILISER_INTERIM", "NO_GUIDELINE_RULE_FOUND"}     # notes for the Fertiliser page, not here
+DIRECTION_LABEL = {"supports": "Supports", "against": "Against", "neutral": "Note"}
+REASON_CODE_TEXT = {
+    "ML_NOT_ADOPTED": "rules only, no trained model adopted yet",
+    "SEASON_NOT_EVALUATED": "the rules were tested on season B only",
+    "CROP_RULES_WEAK": "the rules for this crop are weak",
+    "DISTRICT_NOT_IN_TRAINING": "outside the four pilot districts",
+    "RULES_WEAK_IN_DISTRICT": "the rules scored low in this district when tested",
+}
+SITE_LABEL = {"elevation_m": ("Elevation", "m"), "precip_mm": ("Season rainfall", "mm"),
+              "tmean_point_c": ("Mean temperature", "C"), "tmin_point_c": ("Minimum temperature", "C")}
 
 
 def crop(c: str) -> str:
     return mm.CROP_NAMES.get(c, c)
 
 
-def show_fertiliser(items: list) -> None:
-    """Fertiliser items as short lines, then the label if the rates are interim, then each source once."""
-    interim = False
-    for item in items:
-        text = item.get("explanation") or ""
-        if text.startswith(mm.fert.INTERIM_NOTE):
-            interim, text = True, text[len(mm.fert.INTERIM_NOTE):].strip()
-        rate = f"{item['rate']:g} {item['rate_unit']}" if item.get("rate") is not None else "rate not given"
-        when = f", {item['timing'][0].lower()}{item['timing'][1:]}" if item.get("timing") else ""
-        st.write(f"- **{item.get('product') or item['input_type'].replace('_', ' ')}**: {rate}{when}")
-        if text:
-            st.caption(text)
-    if interim:
-        st.warning("Interim rates: national blanket rates from published sources, not yet confirmed by RAB, and the "
-                   "same for every field. Check with the local agronomist before applying.")
-    seen = []
-    for item in items:
-        src = item.get("source", {})
-        if src.get("document") and src["document"] not in seen:
-            seen.append(src["document"])
-            where = f", p. {src['page']}" if src.get("page") else ""
-            link = f" ([link]({src['url']}))" if src.get("url") else ""
-            st.caption(f"Source: {src['document']}{where}{link}")
+def code_text(code: str) -> str:
+    if code.startswith("INPUT_MISSING_"):
+        return "missing " + code.removeprefix("INPUT_MISSING_").lower().replace("_", " ")
+    return REASON_CODE_TEXT.get(code, code)
 
 
-def draw_map(rec: mm.MapRecommender, point: dict):
-    """District outlines and CIAT blocks stay the same between clicks, so the map keeps its zoom.
-    Only the marker of the selected point is redrawn."""
-    m = folium.Map(location=[-1.94, 29.87], zoom_start=8, tiles="OpenStreetMap", control_scale=True)
-    # Chrome draws a black box around the last clicked district outline; hide it
-    m.get_root().header.add_child(folium.Element("<style>.leaflet-interactive:focus{outline:none;}</style>"))
-    folium.GeoJson(
-        rec.districts.geojson, name="Districts",
-        style_function=lambda f: {
-            "fillColor": "#2a9d8f" if f["properties"]["district"] in PILOTS else "#bbbbbb",
-            "color": "#264653" if f["properties"]["district"] in PILOTS else "#999999",
-            "weight": 2 if f["properties"]["district"] in PILOTS else 0.5,
-            "fillOpacity": 0.15 if f["properties"]["district"] in PILOTS else 0.03},
-        tooltip=folium.GeoJsonTooltip(fields=["district"], labels=False),
-    ).add_to(m)
-    for b in rec.blocks.itertuples():
-        folium.CircleMarker([b.lat, b.lon], radius=1.5 + min(b.n_fields, 40) / 10, weight=0, fill=True,
-                            fill_color="#e76f51", fill_opacity=0.6,
-                            tooltip=f"{b.District}: {b.n_fields} CIAT field(s) in this 2 km block").add_to(m)
-    selected = folium.FeatureGroup(name="Selected point")
-    selected.add_child(folium.CircleMarker([point["lat"], point["lon"]], radius=8, color="#ffffff", weight=3,
-                                           fill=True, fill_color="#1d3557", fill_opacity=1,
-                                           tooltip="Selected point"))
-    return st_folium(m, height=560, use_container_width=True, returned_objects=["last_clicked"],
-                     feature_group_to_add=selected, key="crop_map")
+def fertiliser_buttons(crops: list, key: str, mode: str, district=None, soil=None) -> None:
+    """One button per crop of the answer. It opens the Fertiliser page with that crop chosen, in the same way in
+    (the map's point is shared; typed details carry the district and soil test values)."""
+    for c in crops:
+        if st.button(f"Get fertiliser advice for {crop(c)}", key=f"{key}_fert_{c}"):
+            st.session_state["fert_request"] = {"crop": c, "mode": mode, "district": district, "soil": soil or {}}
+            st.switch_page("pages/fertiliser.py")
 
 
 def tested_note(item: dict) -> str:
@@ -154,15 +125,233 @@ def tested_table(rec: mm.MapRecommender) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index("District")
 
 
+def show_point_result(res: dict, key: str, mode: str, district=None, soil=None) -> None:
+    """The map's answer for one point, in the result card: the place, one crop, two crops or no answer, the reasons,
+    a fertiliser button per crop, the inputs and the notes. Both ways in use it, so a typed point gets the map's
+    answer."""
+    ui.head("Recommended crop")
+    if res["status"] != "ok":
+        ui.place(res.get("district") or "Outside Rwanda")
+        st.warning(res["message"])
+        for w in res["warnings"]:
+            st.caption(w)
+        return
+    inp = res["inputs"]
+    ui.place(f"{res['district']} ({PROVINCES.get(inp['province'], inp['province'])}), point "
+             f"{res['point']['lat']}, {res['point']['lon']}")
+    ans = res["answer"]
+    blk_km = inp["block"]["distance_km"]
+    far = (f" The nearest surveyed field is {blk_km:.1f} km away, so the soil, elevation and satellite "
+           "values come from there." if blk_km > mm.NEAR_KM else "")
+    if ans["kind"] == "none":
+        title = ("No answer for this season" if res["season"]["asked"] != res["season"]["used"]
+                 else "No reliable answer here")
+        ui.no_answer(title, ans["message"] + " Please ask the local agronomist.")
+    elif ans["kind"] == "two_crops":
+        first, second = (crop(c) for c in ans["crops"])
+        ui.answer(f"{first} or {second}", ans["confidence"], ans["hit_rate"],
+                  f"Both fit this field about equally. In testing, the crop planted was one of these two "
+                  f"about {round(ans['hit_rate'] * 10)} times out of 10. Pick between them by the seed you "
+                  "have and where you can sell." + far)
+    else:
+        ui.answer(crop(ans["crop"]), ans["confidence"], ans["hit_rate"],
+                  f"In testing, answers like this one were right about {round(ans['hit_rate'] * 10)} times "
+                  "out of 10." + far)
+    title = {"none": "Why there is no answer", "two_crops": "Why these crops and this confidence"}.get(
+        ans["kind"], "Why this crop and this confidence")
+    with st.expander(title):
+        for line in ans["why"]:
+            st.write(f"- {line}")
+        if ans["others"]:
+            st.write("Next in order: " + ", ".join(crop(c) for c in ans["others"]) + ".")
+    if ans["crops"]:
+        st.write("")
+        fertiliser_buttons(ans["crops"], key, mode, district, soil)
+    with st.expander("Inputs for this point"):
+        blk = inp["block"]
+        where = ("the same 2 km block" if blk["distance_km"] == 0
+                 else f"the nearest 2 km block, {blk['distance_km']:.1f} km away")
+        st.write(f"Soil, elevation and satellite values come from {blk['n_fields']} CIAT field(s) in "
+                 f"{where}.")
+        est = inp["soil_0_20cm"]
+        st.write(f"Soil, 0 to 20 cm (iSDAsoil): **{inp['soil_texture']}**, pH {est['ph']:.1f}, organic "
+                 f"carbon {est['carbon_organic']:.1f} g/kg, nitrogen {est['nitrogen']:.2f} g/kg, "
+                 f"phosphorus {est['phosphorous_extractable']:.1f} mg/kg, potassium "
+                 f"{est['potassium_extractable']:.0f} mg/kg, CEC {est['cation_exchange_capacity']:.1f} "
+                 f"cmol/kg (sand {est['sand']:.0f}%, silt {est['silt']:.0f}%, clay {est['clay']:.0f}%).")
+        clim = inp["climate_season_b_2025"]
+        st.write(f"Elevation {inp['elevation_m']:.0f} m. Season B 2025 weather for the district (NASA "
+                 f"POWER): rainfall {clim['rainfall_mm']:.0f} mm, mean temperature at this height "
+                 f"{clim['mean_temp_at_field_c']:.1f} C.")
+        sat = inp.get("satellite_at_field") or {}
+        if sat:
+            st.write(f"Satellite at the field: SRTM elevation {sat['srtm_elevation_m']:.0f} m, CHIRPS "
+                     f"rainfall from February to June 2025 {sat['chirps_precip_mm']:.0f} mm, Sentinel-2 "
+                     f"vegetation index of 2024 {sat['ndvi_annual']:.2f}, shortwave ratio of 2024 "
+                     f"{sat['swir_ratio']:.2f}.")
+        shares = ", ".join(f"{k} {v:.0%}" for k, v in inp["nisr_crop_shares"].items())
+        st.write(f"District crop shares (NISR, area of the four crops): {shares}.")
+    notes = [w for w, c in zip(res["warnings"], res["warning_codes"]) if c not in FERTILISER_NOTES]
+    if notes:
+        with st.expander("Notes"):
+            for w in notes:
+                st.write(f"- {w}")
+
+
+def show_district_result(res: dict, district: str, soil: dict, data_mode: str) -> tuple:
+    """The district-level answer of the expert rules (POST /v1/recommend), with the map's honesty rule: a crop (or the
+    crops the rules rate the same) only with a medium reliability, otherwise no answer and the rules folded away.
+    Returns the crops shown (None for no answer) and their reliability, for the History."""
+    ui.head("Recommended crop")
+    if data_mode == "mock":
+        st.warning("Mock mode: the answers below are placeholders from the stub, not real recommendations.")
+    where = res["location"].get("district") or district
+    ui.place(f"District-level answer from the expert rules: {where}, {mm.SEASON_NAMES[res['season']]}")
+    recs = res["crop_recommendations"]
+    top = [r for r in recs if abs(r["score"] - recs[0]["score"]) < 1e-9] if recs else []
+    if res["abstain"] or not top or any(r["reliability"]["level"] == "low" for r in top):
+        why = ["no crop fits these conditions well enough"] if res["abstain"] or not top else []
+        why += list(dict.fromkeys(code_text(c) for r in top for c in r["reliability"]["reason_codes"]
+                                  if c != "ML_NOT_ADOPTED"))
+        ui.no_answer("No reliable answer for this district and season.",
+                     "Please ask the local agronomist." + (f" Why: {'; '.join(why)}." if why else ""))
+        shown = None
+    else:
+        shown = [r["crop"] for r in top]
+        same = "The expert rules rate these crops the same, so both are given. " if len(top) > 1 else ""
+        reasons = "; ".join(code_text(c) for c in top[0]["reliability"]["reason_codes"])
+        ui.answer(" or ".join(crop(r["crop"]) for r in top), top[0]["reliability"]["level"], None,
+                  f"{same}Why this reliability: {reasons}.", kind="reliability")
+        st.write("")
+        fertiliser_buttons([r["crop"] for r in top], "typed", MODES[1], where, soil)
+    with st.expander("What the expert rules say"):
+        if not recs:
+            st.write("The rules could not rate any crop for these details.")
+        for r in recs:
+            st.markdown(f"**{r['rank']}. {crop(r['crop'])}**: score {r['score']:.2f} out of 1, "
+                        f"{r['reliability']['level']} reliability")
+            for reason in r["reasons"]:
+                st.write(f"- **{DIRECTION_LABEL[reason['direction']]}**: {reason['text']}")
+    with st.expander("Inputs used and notes"):
+        used = res.get("inputs_used", {})
+        for k, v in used.get("site", {}).items():
+            name, unit = SITE_LABEL.get(k, (k, ""))
+            st.write(f"- {name}: {v['value']:g} {unit} (source: {v['source'].replace('_', ' ')})")
+        for k, v in used.get("soil", {}).get("values", {}).items():
+            st.write(f"- {k.replace('_', ' ')}: {v['value']} (source: {v['source']})")
+        for w in res.get("warnings", []):
+            (st.warning if w["code"] == "STUB_RESPONSE" else st.caption)(w["message"])
+    st.caption(res["disclaimer"])
+    st.caption(f"Request {res['request_id']}, contract {res['api_version']}, rules {res['rules_version']}.")
+    return shown, (top[0]["reliability"]["level"] if shown else None)
+
+
+def typed_answer(rec, district, season, lat, lon, elevation, soil, data_mode) -> dict:
+    """Coordinates inside a pilot district: the map's answer for that point (MapRecommender, same confidence rules).
+    A district alone: POST /v1/recommend on the expert rules, through the sidebar's data source."""
+    out = {"district": district, "season": season, "soil": soil, "data_mode": data_mode}
+    if (lat is None) != (lon is None):
+        return {**out, "error": "Give both the latitude and the longitude, or neither."}
+    if lat is not None:
+        res = rec.recommend(lat, lon, season, elevation_m=elevation)
+        row = rec.feature_row(lat, lon, res["district"], elevation)[0] if res["status"] == "ok" else None
+        return {**out, "kind": "point", "res": res, "row": row}
+    payload = client.build_payload(district, season, 4, ["crops"], None, soil, elevation_m=elevation)
+    try:
+        res = client.recommend(payload, data_mode, st.session_state.get("base_url", client.DEFAULT_BASE_URL))
+    except client.ApiError as exc:
+        return {**out, "error": f"{exc} (code {exc.code})", "details": exc.details}
+    return {**out, "kind": "district", "res": res}
+
+
+def typed_details(rec) -> None:
+    """The second way in: a form with the district, the season and what is known about the field."""
+    seasons = list(mm.SEASON_NAMES)
+    left, right = st.columns([1, 1.15], gap="large")
+    with left:
+        with st.container(key="card_typed"):
+            with st.form("typed", border=False):
+                ui.step(1, "Where and when")
+                c1, c2 = st.columns(2)
+                district = c1.selectbox("District", PILOTS, key="typed_district")
+                season = c2.selectbox("Season", seasons, index=seasons.index(mm.MODEL_SEASON),
+                                      format_func=mm.SEASON_NAMES.get, key="typed_season")
+                st.write("")
+                ui.step(2, "What you know about the field (optional)")
+                c3, c4 = st.columns(2)
+                lat = c3.number_input("Latitude", LAT_MIN, LAT_MAX, value=None, step=0.01, format="%.5f",
+                                      placeholder="For example -1.458", key="typed_lat")
+                lon = c4.number_input("Longitude", LON_MIN, LON_MAX, value=None, step=0.01, format="%.5f",
+                                      placeholder="For example 29.556", key="typed_lon")
+                elevation = st.number_input("Field elevation in metres", 900.0, 4600.0, value=None, step=10.0,
+                                            placeholder="For example 1850", key="typed_elevation",
+                                            help="From a phone GPS, for example. Left empty, the answer uses the "
+                                                 "surveyed fields nearby, or the district median.")
+                with st.expander("Soil test values"):
+                    soil = fert_ui.soil_inputs("typed")
+                submitted = st.form_submit_button("Get crop recommendation", type="primary", width="stretch")
+            st.caption("With coordinates inside a pilot district you get the map's answer for that point. With the "
+                       "district alone you get a district-level answer from the expert rules.")
+    if submitted:
+        st.session_state["typed_answer"] = typed_answer(rec, district, season, lat, lon, elevation, soil,
+                                                        st.session_state.get("mode", "baseline"))
+    out = st.session_state.get("typed_answer") or {}
+    with right:
+        with st.container(key="card_typed_result"):
+            if not out:
+                ui.head("Recommended crop")
+                ui.place("Fill in the details, then press Get crop recommendation.")
+            elif out.get("error"):
+                ui.head("Recommended crop")
+                st.error(out["error"])
+                for d in out.get("details", []):
+                    st.write(f"- {d.get('field') or 'request'}: {d.get('issue')}")
+            elif out["kind"] == "point":
+                res = out["res"]
+                show_point_result(res, "typed", MODES[1], res.get("district"), out["soil"])
+                history.remember(history.point_record(res, "typed point", True))
+                if res["status"] == "ok" and res["district"] != out["district"]:
+                    st.info(f"These coordinates are in {res['district']}, not {out['district']}, so the answer is "
+                            f"for {res['district']}.")
+                if out["soil"]:
+                    st.caption("Soil test values do not change the crop answer. The Fertiliser page uses them.")
+            else:
+                shown, level = show_district_result(out["res"], out["district"], out["soil"], out["data_mode"])
+                if out["data_mode"] != "mock":           # placeholders of the stub are not real answers
+                    history.remember(history.district_record(out["res"], shown, level, out["district"],
+                                                             out["season"], out["soil"]))
+    if out.get("kind") == "point" and out["res"]["status"] == "ok" and out["res"]["answer"]["kind"] != "none":
+        st.write("")
+        with st.container(key="card_crops"):
+            crop_ui.show(out["res"]["answer"]["crops"], out["res"]["inputs"].get("elevation_m"))
+    st.write("")
+    if out.get("kind") == "point" and out.get("row"):
+        rules_ui.show(out["row"], f"This field: {out['res']['district']}, point {out['res']['point']['lat']}, "
+                                  f"{out['res']['point']['lon']}, with the season B inputs the rules were tested on")
+    elif out.get("kind") == "district" and out["res"].get("inputs_used", {}).get("site"):
+        site = {k: v["value"] for k, v in out["res"]["inputs_used"]["site"].items()}
+        rules_ui.show(site, f"This district: {out['res']['location'].get('district') or out['district']}, "
+                            "with the district-level inputs above")
+    else:
+        rules_ui.show()
+
+
 hero("Crop recommendation", "Which <em>crop</em> fits this field?",
-     "Click a point in Musanze, Nyabihu, Nyagatare or Ruhango. You get one crop, how sure we are, and its "
-     "fertiliser. Team 8 prototype, not agronomic advice.")
+     "Pick your field on the map, or type its details. You get one crop and how sure we are. Team 8 prototype, "
+     "not agronomic advice.")
 ui.styles()
+mode = st.radio("How do you want to give the field?", MODES, horizontal=True, key="pills_crop_mode",
+                label_visibility="collapsed")
+st.write("")
 
 rec = recommender()
-st.session_state.setdefault("point", dict(START))
-evaluation = st.sidebar.toggle("Evaluation view", key="eval_view",
-                               help="For the team: both methods at this point, with their tested scores.")
+if mode == MODES[1]:
+    typed_details(rec)
+    st.stop()
+
+with side_card("page", "On this page", team=True):
+    evaluation = st.toggle("Evaluation view", key="eval_view",
+                           help="Both methods at this point, with their tested scores.")
 answered_by = {d: rec.method_for(d) for d in PILOTS}
 
 with st.expander("How this page works"):
@@ -188,9 +377,8 @@ with st.expander("How this page works"):
         "planted was one of the two. When even that was right for less than half of such fields, when the nearest "
         "surveyed field is more than 20 km away, or for a season that was never tested, the page gives no answer "
         "instead of a low one. Only season B has labelled data, so the page opens on season B.\n"
-        "6. **Fertiliser**: for the recommended crop. Until the RAB guideline is in, the rates are interim: "
-        "national blanket rates copied from published sources, each shown with its page and link. Nothing is "
-        "invented.\n\n"
+        "6. **Fertiliser**: on its own page, since a farmer may plant with manure or compost only. Under the "
+        "answer, **Get fertiliser advice** opens it for each crop.\n\n"
         "Turn on **Evaluation view** in the sidebar to see both methods and their tested scores.")
 st.write("")
 
@@ -206,113 +394,27 @@ with left:
                           format_func=lambda s: mm.SEASON_NAMES[s] + (", tested" if s == mm.MODEL_SEASON else "")
                           + (", today" if s == today else ""))
         st.write("")
-        ui.step(2, "Click a field on the map")
-        if folium is None or st.session_state.get("hide_map"):
-            if folium is None:
-                st.info("Install streamlit-folium to click on the map: python -m pip install streamlit-folium. "
-                        "Until then, type the coordinates below.")
-        else:
-            clicked = draw_map(rec, st.session_state["point"])
-            last = (clicked or {}).get("last_clicked")
-            if last:
-                seen = (round(float(last["lat"]), 6), round(float(last["lng"]), 6))
-                if seen != st.session_state.get("seen_click"):     # a new click, not the one already handled
-                    st.session_state["seen_click"] = seen
-                    st.session_state["point"] = {"lat": seen[0], "lon": seen[1]}
-                    st.rerun()
-            st.caption("Green: the four pilot districts. Orange dots: 2 km blocks with CIAT fields "
-                       "(bigger dot, more fields). Dark blue dot: the selected point. "
-                       "Outlines: geoBoundaries, Open Data Rwanda, CC BY 4.0.")
-        ui.step(3, "Or type its coordinates")
-        with st.form("coordinates", border=False):
-            c1, c2 = st.columns(2)
-            lat = c1.number_input("Latitude", value=float(st.session_state["point"]["lat"]), format="%.5f",
-                                  step=0.01)
-            lon = c2.number_input("Longitude", value=float(st.session_state["point"]["lon"]), format="%.5f",
-                                  step=0.01)
-            if st.form_submit_button("Use these coordinates", type="primary"):
-                st.session_state["point"] = {"lat": float(lat), "lon": float(lon)}
-                st.rerun()
+        pick_point(rec, "crop", first_step=2)
 
 with right:
     with st.container(key="card_result"):
-        ui.head("Recommended crop")
         p = st.session_state["point"]
         res = rec.recommend(p["lat"], p["lon"], season)
-        if res["status"] != "ok":
-            ui.place(res.get("district") or "Outside Rwanda")
-            st.warning(res["message"])
-            for w in res["warnings"]:
-                st.caption(w)
-        else:
-            inp = res["inputs"]
-            ui.place(f"{res['district']} ({PROVINCES.get(inp['province'], inp['province'])}), point "
-                     f"{res['point']['lat']}, {res['point']['lon']}")
-            ans = res["answer"]
-            blk_km = inp["block"]["distance_km"]
-            far = (f" The nearest surveyed field is {blk_km:.1f} km away, so the soil, elevation and satellite "
-                   "values come from there." if blk_km > mm.NEAR_KM else "")
-            if ans["kind"] == "none":
-                title = ("No answer for this season" if res["season"]["asked"] != res["season"]["used"]
-                         else "No reliable answer here")
-                ui.no_answer(title, ans["message"] + " Please ask the local agronomist.")
-            elif ans["kind"] == "two_crops":
-                first, second = (crop(c) for c in ans["crops"])
-                ui.answer(f"{first} or {second}", ans["confidence"], ans["hit_rate"],
-                          f"Both fit this field about equally. In testing, the crop planted was one of these two "
-                          f"about {round(ans['hit_rate'] * 10)} times out of 10. Pick between them by the seed you "
-                          "have and where you can sell." + far)
-            else:
-                ui.answer(crop(ans["crop"]), ans["confidence"], ans["hit_rate"],
-                          f"In testing, answers like this one were right about {round(ans['hit_rate'] * 10)} times "
-                          "out of 10." + far)
-            title = {"none": "Why there is no answer", "two_crops": "Why these crops and this confidence"}.get(
-                ans["kind"], "Why this crop and this confidence")
-            with st.expander(title):
-                for line in ans["why"]:
-                    st.write(f"- {line}")
-                if ans["others"]:
-                    st.write("Next in order: " + ", ".join(crop(c) for c in ans["others"]) + ".")
-            for c, advice in zip(ans["crops"], (res["fertiliser"], res["fertiliser_second"])):
-                st.write("")
-                ui.head(f"Fertiliser for {crop(c)}")
-                if advice["status"] == "no_matching_rule":
-                    st.write(f"No fertiliser rule fits {crop(c)}, so no rate is given.")
-                else:
-                    show_fertiliser(advice["items"])
-            with st.expander("Inputs for this point"):
-                blk = inp["block"]
-                where = ("the same 2 km block" if blk["distance_km"] == 0
-                         else f"the nearest 2 km block, {blk['distance_km']:.1f} km away")
-                st.write(f"Soil, elevation and satellite values come from {blk['n_fields']} CIAT field(s) in "
-                         f"{where}.")
-                soil = inp["soil_0_20cm"]
-                st.write(f"Soil, 0 to 20 cm (iSDAsoil): **{inp['soil_texture']}**, pH {soil['ph']:.1f}, organic "
-                         f"carbon {soil['carbon_organic']:.1f} g/kg, nitrogen {soil['nitrogen']:.2f} g/kg, "
-                         f"phosphorus {soil['phosphorous_extractable']:.1f} mg/kg, potassium "
-                         f"{soil['potassium_extractable']:.0f} mg/kg, CEC {soil['cation_exchange_capacity']:.1f} "
-                         f"cmol/kg (sand {soil['sand']:.0f}%, silt {soil['silt']:.0f}%, clay {soil['clay']:.0f}%).")
-                clim = inp["climate_season_b_2025"]
-                st.write(f"Elevation {inp['elevation_m']:.0f} m. Season B 2025 weather for the district (NASA "
-                         f"POWER): rainfall {clim['rainfall_mm']:.0f} mm, mean temperature at this height "
-                         f"{clim['mean_temp_at_field_c']:.1f} C.")
-                sat = inp.get("satellite_at_field") or {}
-                if sat:
-                    st.write(f"Satellite at the field: SRTM elevation {sat['srtm_elevation_m']:.0f} m, CHIRPS "
-                             f"rainfall from February to June 2025 {sat['chirps_precip_mm']:.0f} mm, Sentinel-2 "
-                             f"vegetation index of 2024 {sat['ndvi_annual']:.2f}, shortwave ratio of 2024 "
-                             f"{sat['swir_ratio']:.2f}.")
-                shares = ", ".join(f"{k} {v:.0%}" for k, v in inp["nisr_crop_shares"].items())
-                st.write(f"District crop shares (NISR, area of the four crops): {shares}.")
-            if res["warnings"]:
-                with st.expander("Notes"):
-                    for w in res["warnings"]:
-                        st.write(f"- {w}")
+        show_point_result(res, "map", MODES[0])
+        history.remember(history.point_record(res, "map", st.session_state.get("point_by_user", False)))
 
 if res["status"] == "ok" and res["answer"]["kind"] != "none":
     st.write("")
     with st.container(key="card_crops"):
         crop_ui.show(res["answer"]["crops"], res["inputs"].get("elevation_m"))
+
+st.write("")
+if res["status"] == "ok":
+    rules_ui.show(rec.feature_row(p["lat"], p["lon"], res["district"])[0],
+                  f"This field: {res['district']}, point {res['point']['lat']}, {res['point']['lon']}, with the "
+                  "season B inputs the rules were tested on")
+else:
+    rules_ui.show()
 
 if evaluation and res["status"] == "ok":
     st.write("")
@@ -367,7 +469,7 @@ if evaluation and res["status"] == "ok":
             st.caption("Precision: when the method says this crop, how often it is right. Recall: of the fields "
                        "with this crop, how many the method found. F1 combines the two, from 0 to 1. Crops with "
                        "fewer than 5 fields in the district are not scored. From the third round of tuning (tuning_v3). "
-                       "The Model scores page has every model.")
+                       "Every model's scores: pages/scores.py, kept for the team outside the top bar.")
         with st.expander("Why the rules say this"):
             for r in res["rules"]["ranking"]:
                 st.markdown(f"**{crop(r['crop'])}** ({r['score']:.2f})")
