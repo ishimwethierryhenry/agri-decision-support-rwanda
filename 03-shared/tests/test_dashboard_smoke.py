@@ -120,7 +120,18 @@ def test_app_renders_the_top_bar_and_the_default_page():
     at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=120)
     at.run()
     assert not at.exception
-    assert any("Which <em>crop</em> fits this field?" in m.value for m in at.markdown)   # the map page's hero
+    assert any("decision support" in m.value for m in at.markdown)   # the home page's hero
+
+
+def test_home_page_links_to_the_tools():
+    at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=120)
+    at.run()
+    assert not at.exception
+    own_links = at.get("page_link")[5:]                     # after the five links of the top bar
+    assert {p.proto.page for p in own_links} == {"map", "diagnosis"}   # Crop recommendation, Pest and disease detection
+    page = at.switch_page("pages/map.py").run()
+    assert not page.exception
+    assert any("Which <em>crop</em> fits this field?" in m.value for m in page.markdown)   # the map page's hero
 
 
 def test_baseline_mode_calls_the_real_service():

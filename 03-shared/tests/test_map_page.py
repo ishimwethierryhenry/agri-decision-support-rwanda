@@ -60,9 +60,11 @@ def _type_point(at, lat, lon):
     return at
 
 
-def test_app_opens_on_the_map_page():
+def test_app_opens_on_home_with_the_map_one_click_away():
     at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=60)
     at.run()
+    assert not at.exception
+    at.switch_page("pages/map.py").run()
     assert not at.exception
     assert any("Which <em>crop</em> fits this field?" in m.value for m in at.markdown)       # hero of the map page
     at.switch_page("pages/fertiliser.py").run()
@@ -71,19 +73,23 @@ def test_app_opens_on_the_map_page():
 
 
 def test_top_bar_has_no_model_scores():
-    """Client review of 30 Nov 2026: the top bar names the three pages as the client does; Model scores leaves it
-    (pages/scores.py stays for the team) and the crop and fertiliser recommendations are separate."""
+    """Client review of 30 Nov 2026: the top bar names the pages as the client does; Model scores leaves it
+    (pages/scores.py stays for the team) and the crop and fertiliser recommendations are separate. Home comes first,
+    and the app opens on it."""
     at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=60)
     at.run()
     assert not at.exception
-    assert [p.proto.label for p in at.get("page_link")] == ["Crop recommendation", "Fertiliser recommendation",
-                                                            "Pest and disease detection", "History"]
+    labels = [p.proto.label for p in at.get("page_link")]
+    assert labels[:5] == ["Home", "Crop recommendation", "Fertiliser recommendation", "Pest and disease detection",
+                          "History"]                                    # the top bar; the Home page's own links follow
+    assert "Model scores" not in labels
     assert (DASH / "pages" / "scores.py").exists()
 
 
 def test_fertiliser_button_opens_the_fertiliser_page_with_that_crop():
     at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=60)
     at.run()
+    at.switch_page("pages/map.py").run()
     assert _answer(at) == ["Irish potato"]
     at.button(key="map_fert_irish_potato").click().run()
     assert not at.exception

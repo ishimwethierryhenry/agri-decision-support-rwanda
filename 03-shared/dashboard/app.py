@@ -2,7 +2,9 @@
 
 Pages (since the client review of 30 Nov 2026, crop and fertiliser are separate, each with two ways in: use the map
 or type the details):
-  Crop recommendation        : pages/map.py, the default page. One recommended crop with its confidence, from the
+  Home                       : pages/home.py, the default page. What the dashboard does, with links to the crop
+                               and diagnosis pages. Every page below is also in the top bar.
+  Crop recommendation        : pages/map.py. One recommended crop with its confidence, from the
                                map or from typed details. The sidebar's Evaluation view shows the trained model and
                                the rules side by side.
   Fertiliser recommendation  : pages/fertiliser.py. The fertiliser for the crop you will plant, from the rule file.
@@ -52,7 +54,8 @@ with st.sidebar:
     st.caption("Demo roles for this prototype. A real deployment would use the platform's own login.")
 
 pages = {  # short label of the top bar button: page
-    "Crop recommendation": st.Page("pages/map.py", title="Crop recommendation", default=True),
+    "Home": st.Page("pages/home.py", title="Agri DSS", default=True),
+    "Crop recommendation": st.Page("pages/map.py", title="Crop recommendation"),
     "Fertiliser recommendation": st.Page("pages/fertiliser.py", title="Fertiliser recommendation"),
     "Pest and disease detection": st.Page("pages/diagnosis.py", title="Pest and disease detection"),
     "History": st.Page("pages/history.py", title="History"),
