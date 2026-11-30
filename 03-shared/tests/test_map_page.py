@@ -58,9 +58,11 @@ def _type_point(at, lat, lon):
     return at
 
 
-def test_app_opens_on_the_map_page():
+def test_app_opens_on_home_with_the_map_one_click_away():
     at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=60)
     at.run()
+    assert not at.exception
+    at.switch_page("pages/map.py").run()
     assert not at.exception
     assert any("Which <em>crop</em> fits this field?" in m.value for m in at.markdown)       # hero of the map page
     at.switch_page("pages/recommendation.py").run()

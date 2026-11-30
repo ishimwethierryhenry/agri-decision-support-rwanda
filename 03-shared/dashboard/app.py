@@ -1,8 +1,9 @@
 """Dashboard (D6). Run from this folder:  python -m streamlit run app.py
 
 Pages:
-  Map            : click a point in a pilot district; one recommended crop with its confidence and fertiliser
-                   (default page). The sidebar's Evaluation view shows the trained model and the rules side by side.
+  Home           : landing page with links to the tools (default page).
+  Map            : click a point in a pilot district; one recommended crop with its confidence and fertiliser.
+                   The sidebar's Evaluation view shows the trained model and the rules side by side.
   Model scores   : how well every model did in the official evaluation, per district and per crop.
   Recommendation : calls POST /v1/recommend (Part B).
   Diagnosis      : one leaf photo -> POST /v1/detect on the crop health detection service (port 8002).
@@ -32,7 +33,8 @@ with st.sidebar:
                "rules inside the app.")
 
 pages = {  # short label of the top bar button: page
-    "Map": st.Page("pages/map.py", title="Map: crop for a field", default=True),
+    "Home": st.Page("pages/home.py", title="Agri DSS", default=True),
+    "Map": st.Page("pages/map.py", title="Map: crop for a field"),
     "Model scores": st.Page("pages/scores.py", title="Model scores"),
     "Crop and fertiliser": st.Page("pages/recommendation.py", title="Crop and fertiliser"),
     "Diagnosis": st.Page("pages/diagnosis.py", title="Crop health diagnosis"),
