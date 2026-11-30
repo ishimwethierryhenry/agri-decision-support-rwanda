@@ -141,7 +141,16 @@ CSS = """
 .side-avatar.empty { background: #eef1ea; color: var(--muted); }
 .side-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .st-key-save_name, .st-key-save_name button { width: 100%; }
-[data-testid="stSidebar"] [data-testid="stExpander"] details { background: #fff; }
+.st-key-avatar { position: relative; }
+.st-key-avatar .side-avatar { cursor: pointer; }
+.st-key-avatar_tools { position: absolute; left: 0; top: 50px; z-index: 5; width: auto !important; gap: 2px; padding: 3px;
+    background: var(--ink); border-radius: 999px; box-shadow: 0 6px 16px rgba(31,42,31,.3);
+    opacity: 0; pointer-events: none; transition: opacity .15s; }
+.st-key-avatar:hover .st-key-avatar_tools, .st-key-avatar:focus-within .st-key-avatar_tools { opacity: 1; pointer-events: auto; }
+.st-key-avatar_tools button { min-height: 0; padding: 4px 7px; border: none; background: transparent; color: #fff; }
+.st-key-avatar_tools button:hover { background: rgba(255,255,255,.16); color: #fff; }
+.st-key-avatar_tools button p, .st-key-avatar_tools button span { color: #fff; }
+.st-key-avatar_tools [data-testid="stPopoverButton"] div[aria-hidden="true"] { display: none; }
 [data-testid="stSidebar"] [data-testid="stTextInputRootElement"], [data-testid="stSidebar"] [data-baseweb="input"],
 [data-testid="stSidebar"] [data-baseweb="base-input"] { background: #fff; border-radius: 12px; }
 [data-testid="stSidebar"] [data-testid="stCaptionContainer"], [data-testid="stSidebar"] input { font-family: 'Inter', sans-serif; }
@@ -231,13 +240,23 @@ def side_user(name: str, role: str, picture: str | None = None) -> None:
              '</div></div>')
 
 
-def picture_uri(data: bytes) -> str | None:
-    """A photo as a small square PNG data URI (96 px), for the sidebar circle; None if it is not an image."""
+def picture_png(data: bytes, size: int = 96, square: bool = True) -> bytes | None:
+    """A photo as PNG bytes: a square of `size` px, or fitted inside `size` px; None if it is not an image."""
     from PIL import Image, ImageOps
     try:
-        image = ImageOps.fit(ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB"), (96, 96))
+        image = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
     except Exception:
         return None
+    if square:
+        image = ImageOps.fit(image, (size, size))
+    else:
+        image.thumbnail((size, size))
     out = io.BytesIO()
     image.save(out, "PNG")
-    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+    return out.getvalue()
+
+
+def picture_uri(data: bytes) -> str | None:
+    """A photo as a small square PNG data URI (96 px), for the sidebar circle; None if it is not an image."""
+    png = picture_png(data)
+    return "data:image/png;base64," + base64.b64encode(png).decode() if png else None

@@ -222,5 +222,15 @@ def test_profile_picture_is_a_small_image_kept_in_the_session_only():
     assert ui_theme.picture_uri(b"not an image") is None
     side = _sidebar_text("Aline", picture=uri)
     assert f'<div class="side-avatar"><img src="{uri}" alt=""></div>' in side
+    at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=60)
+    at.run()
+    assert not at.get("button") or "photo_remove" not in [b.key for b in at.sidebar.button]   # no picture yet
+    at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=60)
+    at.session_state["user_picture"] = uri
+    at.session_state["user_picture_big"] = ui_theme.picture_png(photo.getvalue(), 480, square=False)
+    at.run()
+    assert not at.exception and at.sidebar.button(key="photo_remove").label == ":material/delete:"
+    at.sidebar.button(key="photo_remove").click().run()
+    assert "user_picture" not in at.session_state
     source = (DASH / "app.py").read_text(encoding="utf-8")
     assert "user_picture" in source and "open(" not in source           # nothing written to disk
