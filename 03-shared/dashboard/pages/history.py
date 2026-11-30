@@ -69,7 +69,8 @@ else:
     with st.container(key="card_records"):
         if not name:
             ui.head("Your records")
-            ui.place("Type your name in the sidebar (the >> button at the top left) to save and see your records.")
+            ui.place("Type your name in the sidebar (the >> button at the top left) and press Save my name to save "
+                     "and see your records.")
         else:
             rows = history.records(user=name)
             ui.head(f"Your records, {name}: {len(rows)}")

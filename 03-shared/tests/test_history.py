@@ -144,11 +144,13 @@ def test_sidebar_asks_for_a_name_and_a_role():
     assert "History" in [p.proto.label for p in at.get("page_link")]
 
 
-def _sidebar_text(name="", role="Farmer"):
+def _sidebar_text(name="", role="Farmer", picture=None):
     """What the sidebar writes for this name and role (a fresh app each time: AppTest draws the part of app.py only
     on the first run)."""
     at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=60)
     at.session_state["user_name"], at.session_state["user_role"] = name, role
+    if picture:
+        at.session_state["user_picture"] = picture
     at.run()
     assert not at.exception
     return " ".join(m.value for m in at.sidebar.markdown)
@@ -157,9 +159,9 @@ def _sidebar_text(name="", role="Farmer"):
 def test_sidebar_shows_who_is_using_the_app():
     """The first card of the sidebar: initials, name and role once a name is typed, else a short prompt. The name is
     written as text, never run as HTML."""
-    assert "<b>No name yet</b><span>Type your name to save your answers.</span>" in _sidebar_text()
+    assert "<b>No name yet</b><span>Type your name and press Save my name" in _sidebar_text()
     side = _sidebar_text("Aline Uwase", "Agronomist")
-    assert '"side-avatar">AU<' in side and "<b>Aline Uwase</b><span>Agronomist view</span>" in side
+    assert '"side-avatar">AU<' in side and "<b>Aline Uwase</b><span>Agronomist view, history on</span>" in side
     side = _sidebar_text("<img src=x onerror=alert(1)>")
     assert "<img" not in side and "&lt;img src=x onerror=alert(1)&gt;" in side
 
@@ -196,3 +198,29 @@ def test_fertiliser_and_diagnosis_pages_save_what_they_show(db, monkeypatch):
     newest = history.records()[0]
     assert (newest["kind"], newest["result"], newest["confidence"], newest["inputs"]) == (
         "diagnosis", "Fall armyworm", "91%", "maize leaf photo")
+
+
+def test_save_my_name_button_starts_the_history():
+    at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=60)
+    at.run()
+    assert at.session_state["user_name"] == ""
+    at.text_input(key="_user_name").set_value("  Aline  ")
+    at.button(key="save_name").click().run()
+    assert not at.exception and at.session_state["user_name"] == "Aline"
+
+
+def test_profile_picture_is_a_small_image_kept_in_the_session_only():
+    import base64
+    import io
+    from PIL import Image
+    import ui_theme
+    photo = io.BytesIO()
+    Image.new("RGB", (640, 480), (90, 140, 40)).save(photo, "JPEG")
+    uri = ui_theme.picture_uri(photo.getvalue())
+    assert uri.startswith("data:image/png;base64,")
+    assert Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1]))).size == (96, 96)
+    assert ui_theme.picture_uri(b"not an image") is None
+    side = _sidebar_text("Aline", picture=uri)
+    assert f'<div class="side-avatar"><img src="{uri}" alt=""></div>' in side
+    source = (DASH / "app.py").read_text(encoding="utf-8")
+    assert "user_picture" in source and "open(" not in source           # nothing written to disk

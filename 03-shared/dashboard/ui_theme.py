@@ -7,6 +7,8 @@ containers and widgets (key=... gives the element a `st-key-<key>` class):
   card_*    frosted card            pills_*   radio drawn as pill buttons
   side_*    card in the sidebar
 """
+import base64
+import io
 from html import escape
 
 import streamlit as st
@@ -137,6 +139,9 @@ CSS = """
 .side-avatar { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
                background: linear-gradient(140deg, var(--lime), #2f4d06); color: #fff; font-weight: 600; }
 .side-avatar.empty { background: #eef1ea; color: var(--muted); }
+.side-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.st-key-save_name, .st-key-save_name button { width: 100%; }
+[data-testid="stSidebar"] [data-testid="stExpander"] details { background: #fff; }
 [data-testid="stSidebar"] [data-testid="stTextInputRootElement"], [data-testid="stSidebar"] [data-baseweb="input"],
 [data-testid="stSidebar"] [data-baseweb="base-input"] { background: #fff; border-radius: 12px; }
 [data-testid="stSidebar"] [data-testid="stCaptionContainer"], [data-testid="stSidebar"] input { font-family: 'Inter', sans-serif; }
@@ -212,12 +217,27 @@ def side_card(key: str, title: str = "", team: bool = False):
     return card
 
 
-def side_user(name: str, role: str) -> None:
-    """Who is using the app: initials in a green circle, the name as typed (escaped) and the role."""
+def side_user(name: str, role: str, picture: str | None = None) -> None:
+    """Who is using the app: the picture (or the initials) in a circle, the name as typed (escaped) and the role.
+    `picture` is a data URI made by picture_uri()."""
+    face = f'<img src="{picture}" alt="">' if picture else ""
     if name:
-        initials = "".join(word[0] for word in name.split()[:2]).upper()
-        html(f'<div class="side-user"><div class="side-avatar">{escape(initials)}</div>'
-             f'<div><b>{escape(name)}</b><span>{escape(role)} view</span></div></div>')
+        face = face or escape("".join(word[0] for word in name.split()[:2]).upper())
+        html(f'<div class="side-user"><div class="side-avatar">{face}</div>'
+             f'<div><b>{escape(name)}</b><span>{escape(role)} view, history on</span></div></div>')
     else:
-        html(f'<div class="side-user"><div class="side-avatar empty">{PERSON}</div>'
-             '<div><b>No name yet</b><span>Type your name to save your answers.</span></div></div>')
+        html(f'<div class="side-user"><div class="side-avatar{"" if face else " empty"}">{face or PERSON}</div>'
+             '<div><b>No name yet</b><span>Type your name and press Save my name to record your answers.</span>'
+             '</div></div>')
+
+
+def picture_uri(data: bytes) -> str | None:
+    """A photo as a small square PNG data URI (96 px), for the sidebar circle; None if it is not an image."""
+    from PIL import Image, ImageOps
+    try:
+        image = ImageOps.fit(ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB"), (96, 96))
+    except Exception:
+        return None
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()

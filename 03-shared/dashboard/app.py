@@ -35,14 +35,37 @@ with st.sidebar:
     st.session_state.setdefault("user_role", "Farmer")
     st.session_state["_user_name"], st.session_state["_user_role"] = (st.session_state["user_name"],
                                                                       st.session_state["user_role"])
+    # The profile picture lives in this browser session only: never written to disk, gone after a reload
+    st.session_state.setdefault("photo_n", 0)
+    photo_key = f"photo_{st.session_state['photo_n']}"
+
+    def save_name():
+        st.session_state["user_name"] = st.session_state["_user_name"].strip()
+
+    def take_photo():
+        photo = st.session_state.get(photo_key)
+        if photo is not None:
+            st.session_state["user_picture"] = ui_theme.picture_uri(photo.getvalue())
+
+    def remove_photo():
+        st.session_state.pop("user_picture", None)
+        st.session_state["photo_n"] += 1                  # a new key empties the upload box
+
     with ui_theme.side_card("you"):
-        ui_theme.side_user(st.session_state["user_name"], st.session_state["user_role"])
+        ui_theme.side_user(st.session_state["user_name"], st.session_state["user_role"],
+                           st.session_state.get("user_picture"))
         st.text_input("Your name", key="_user_name", max_chars=40, placeholder="For example: Aline",
-                      help="Answers are saved to the History page once a name is given.",
-                      on_change=lambda: st.session_state.update(user_name=st.session_state["_user_name"].strip()))
+                      help="Answers are saved to the History page once a name is given.", on_change=save_name)
+        st.button("Save my name", key="save_name", type="primary", on_click=save_name,
+                  help="Your answers are recorded on the History page from now on.")
         with st.container(key="pills_side_role"):
             st.radio("View as", ["Farmer", "Agronomist"], key="_user_role", horizontal=True,
                      on_change=lambda: st.session_state.update(user_role=st.session_state["_user_role"]))
+        with st.expander("Profile picture"):
+            st.file_uploader("Choose a photo", type=["png", "jpg", "jpeg"], key=photo_key, on_change=take_photo)
+            if st.session_state.get("user_picture"):
+                st.button("Remove picture", key="photo_remove", on_click=remove_photo)
+            st.caption("Kept only while this tab is open. It is not saved.")
         st.caption("Demo roles for this prototype. A real deployment would use the platform's own login.")
     with ui_theme.side_card("source", "Data source", team=True):
         modes = {"baseline": "Baseline", "mock": "Mock", "live": "Live service"}
