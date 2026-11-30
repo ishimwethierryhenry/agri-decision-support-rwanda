@@ -124,6 +124,7 @@ def pick_point(rec, key: str, first_step: int) -> dict:
             if seen != st.session_state.get("seen_click"):     # a new click, not the one already handled
                 st.session_state["seen_click"] = seen
                 st.session_state["point"] = {"lat": seen[0], "lon": seen[1]}
+                st.session_state["point_by_user"] = True       # the History keeps only points the user chose
                 st.rerun()
         st.caption(LEGEND)
         st.caption(SOURCE)
@@ -134,5 +135,6 @@ def pick_point(rec, key: str, first_step: int) -> dict:
         lon = c2.number_input("Longitude", value=float(st.session_state["point"]["lon"]), format="%.5f", step=0.01)
         if st.form_submit_button("Use these coordinates", type="primary"):
             st.session_state["point"] = {"lat": float(lat), "lon": float(lon)}
+            st.session_state["point_by_user"] = True
             st.rerun()
     return st.session_state["point"]

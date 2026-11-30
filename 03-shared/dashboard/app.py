@@ -8,6 +8,9 @@ or type the details):
   Fertiliser recommendation  : pages/fertiliser.py. The fertiliser for the crop you will plant, from the rule file.
   Pest and disease detection : pages/diagnosis.py. One leaf photo, sent to POST /v1/detect on the crop health
                                detection service (port 8002).
+  History                    : pages/history.py. The saved answers (history.py, SQLite in .history/): a farmer
+                               sees their own, an agronomist sees all with simple counts. Name and role are typed in
+                               the sidebar; they are demo roles, not a login.
 The data source in the sidebar is for the Crop recommendation page when a district is typed without coordinates
 (POST /v1/recommend). Baseline mode (default) runs the real service on the B1 expert rules inside the app, so no
 server is needed. Mock mode shows clearly marked placeholder data from the stub. Live mode calls a running service.
@@ -35,11 +38,24 @@ with st.sidebar:
         st.session_state["base_url"] = st.text_input("Service URL", st.session_state["base_url"])
     st.caption("The data source is for a crop recommendation from a typed district without coordinates. The map "
                "and the fertiliser rules always run inside the app.")
+    # Name and role are kept in their own keys and reloaded into the widgets on every run, because a page switch
+    # can reset widget values (Streamlit's pattern for keeping a widget's value across pages)
+    st.session_state.setdefault("user_name", "")
+    st.session_state.setdefault("user_role", "Farmer")
+    st.session_state["_user_name"], st.session_state["_user_role"] = (st.session_state["user_name"],
+                                                                      st.session_state["user_role"])
+    st.text_input("Your name", key="_user_name", max_chars=40,
+                  help="Answers are saved to the History page once a name is given.",
+                  on_change=lambda: st.session_state.update(user_name=st.session_state["_user_name"].strip()))
+    st.radio("View as", ["Farmer", "Agronomist"], key="_user_role", horizontal=True,
+             on_change=lambda: st.session_state.update(user_role=st.session_state["_user_role"]))
+    st.caption("Demo roles for this prototype. A real deployment would use the platform's own login.")
 
 pages = {  # short label of the top bar button: page
     "Crop recommendation": st.Page("pages/map.py", title="Crop recommendation", default=True),
     "Fertiliser recommendation": st.Page("pages/fertiliser.py", title="Fertiliser recommendation"),
     "Pest and disease detection": st.Page("pages/diagnosis.py", title="Pest and disease detection"),
+    "History": st.Page("pages/history.py", title="History"),
 }
 # The top bar (ui_theme.py) replaces the sidebar page list; the sidebar keeps the settings above
 current = st.navigation(list(pages.values()), position="hidden")

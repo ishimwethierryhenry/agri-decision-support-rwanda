@@ -12,6 +12,7 @@ import httpx
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import history  # noqa: E402
 from ui_theme import hero, html  # noqa: E402
 
 # Crops and class codes of the detection contract (docs/api_detect.md, section 2.2)
@@ -138,6 +139,7 @@ with result_col:
             html('<div class="card-head">Result <b>···</b></div>')
             st.image(photo, width="stretch")
             show_result(res)
+            history.remember(history.diagnosis_record(res, crop, data))
         else:
             chips = "".join(f'<span class="chip{" on" if c == "HLT" else ""}">{NAMES[c]}</span>' for c in CROPS[crop])
             html(f"""

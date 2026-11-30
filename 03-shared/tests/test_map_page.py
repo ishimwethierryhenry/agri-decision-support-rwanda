@@ -77,7 +77,7 @@ def test_top_bar_has_no_model_scores():
     at.run()
     assert not at.exception
     assert [p.proto.label for p in at.get("page_link")] == ["Crop recommendation", "Fertiliser recommendation",
-                                                            "Pest and disease detection"]
+                                                            "Pest and disease detection", "History"]
     assert (DASH / "pages" / "scores.py").exists()
 
 

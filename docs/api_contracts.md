@@ -354,14 +354,14 @@ FastAPI answers validation errors in its own format by default. The service repl
 
 - Farm-level coordinates can identify a household. Request logs keep coordinates rounded to two decimals (about 1 km) and keep no names or contact details. This is proposed, and the team should confirm it.
 - Soil values are not personal data.
-- The prototype stores no requests after answering.
+- The service stores no requests after answering. Since 30 Nov 2026 the dashboard keeps a local history of the answers it showed to a named user (`03-shared/dashboard/history.py`, SQLite in `03-shared/dashboard/.history/`, never committed). It keeps a place only for a point the user clicked or typed, rounded to two decimals, and never a survey field's GPS point.
 - Do not commit real farmer data or raw datasets to the repository. See `CONTRIBUTING.md`.
 
 ### 2.6 Test coverage
 
 - Contract tests: `03-shared/tests/test_recommend_contract.py` (51 checks: examples validate, range and location rules, abstain rules, rank order, every fertiliser item needs a source, error envelope, stub server behaviour, the point interface of section 3 and the fertiliser interface of section 3b).
 - Service tests: `01-crop-recommendation/tests/test_recommend_service.py` (50 checks on the real service, including that `POST /v1/recommend/point` gives the same answer as the dashboard map, and the fertiliser route of section 3b: crop only, crop with soil values, unknown crop, no matching rule, and `include_fertiliser: false`).
-- Run from the repository root: `python -m pytest 01-crop-recommendation/tests 03-shared/tests -q` (362 tests pass on 30 Nov 2026 with the pinned library versions).
+- Run from the repository root: `python -m pytest 01-crop-recommendation/tests 03-shared/tests -q` (372 tests pass on 30 Nov 2026 with the pinned library versions).
 - Needs: `pip install -r 03-shared/dashboard/requirements.txt pytest`. The point route needs scikit-learn only; XGBoost is needed by the tests of the training code.
 - Integration tests with the diagnosis service: written when the two dashboards are merged.
 
@@ -838,7 +838,7 @@ Then open http://127.0.0.1:8001/docs for the interactive page.
 | 4 | Units the extension officers actually have on soil test reports (percent, mg per kg, cmol per kg). | **Open:** Prof. Okeyo, through the primary contact. The units of section 2.1 stay until then. |
 | 5 | Minimum score for abstaining and the reliability thresholds. | **Decided:** abstain below 0.5; `medium` on `POST /v1/recommend` needs B1's tested macro-F1 of at least 0.5 in the district; the confidence thresholds of the point route are in section 3.1. |
 | 6 | Does `district_default` soil exist? | **Decided:** no. `POST /v1/recommend` only uses soil values given by the user; the point route takes soil from the nearest CIAT block. |
-| 7 | Is rounding coordinates in logs enough for privacy? | **Decided:** the prototype keeps no request logs (section 2.5), and the point route never returns farm or block coordinates. |
+| 7 | Is rounding coordinates in logs enough for privacy? | **Decided:** the service keeps no request logs (section 2.5), and the point route never returns farm or block coordinates. The dashboard's history (since 30 Nov 2026) keeps only points the user chose, rounded to two decimals. |
 | 8 | Other seasons than B? | **Decided with Part A, 23 Nov 2026:** no. The only labelled data, CIAT 2025, is season B; collecting labels for A or C is out of scope. Seasons A and C are answered for season B with a warning and a low level. |
 
 ## 9. Change log

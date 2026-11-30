@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import client  # noqa: E402
 import crop_ui  # noqa: E402
 import fert_ui  # noqa: E402
+import history  # noqa: E402
 import map_model as mm  # noqa: E402
 import rec_ui as ui  # noqa: E402
 import rules_ui  # noqa: E402
@@ -197,9 +198,10 @@ def show_point_result(res: dict, key: str, mode: str, district=None, soil=None) 
                 st.write(f"- {w}")
 
 
-def show_district_result(res: dict, district: str, soil: dict, data_mode: str) -> None:
+def show_district_result(res: dict, district: str, soil: dict, data_mode: str) -> tuple:
     """The district-level answer of the expert rules (POST /v1/recommend), with the map's honesty rule: a crop (or the
-    crops the rules rate the same) only with a medium reliability, otherwise no answer and the rules folded away."""
+    crops the rules rate the same) only with a medium reliability, otherwise no answer and the rules folded away.
+    Returns the crops shown (None for no answer) and their reliability, for the History."""
     ui.head("Recommended crop")
     if data_mode == "mock":
         st.warning("Mock mode: the answers below are placeholders from the stub, not real recommendations.")
@@ -213,7 +215,9 @@ def show_district_result(res: dict, district: str, soil: dict, data_mode: str) -
                                   if c != "ML_NOT_ADOPTED"))
         ui.no_answer("No reliable answer for this district and season.",
                      "Please ask the local agronomist." + (f" Why: {'; '.join(why)}." if why else ""))
+        shown = None
     else:
+        shown = [r["crop"] for r in top]
         same = "The expert rules rate these crops the same, so both are given. " if len(top) > 1 else ""
         reasons = "; ".join(code_text(c) for c in top[0]["reliability"]["reason_codes"])
         ui.answer(" or ".join(crop(r["crop"]) for r in top), top[0]["reliability"]["level"], None,
@@ -239,6 +243,7 @@ def show_district_result(res: dict, district: str, soil: dict, data_mode: str) -
             (st.warning if w["code"] == "STUB_RESPONSE" else st.caption)(w["message"])
     st.caption(res["disclaimer"])
     st.caption(f"Request {res['request_id']}, contract {res['api_version']}, rules {res['rules_version']}.")
+    return shown, (top[0]["reliability"]["level"] if shown else None)
 
 
 def typed_answer(rec, district, season, lat, lon, elevation, soil, data_mode) -> dict:
@@ -304,13 +309,17 @@ def typed_details(rec) -> None:
             elif out["kind"] == "point":
                 res = out["res"]
                 show_point_result(res, "typed", MODES[1], res.get("district"), out["soil"])
+                history.remember(history.point_record(res, "typed point", True))
                 if res["status"] == "ok" and res["district"] != out["district"]:
                     st.info(f"These coordinates are in {res['district']}, not {out['district']}, so the answer is "
                             f"for {res['district']}.")
                 if out["soil"]:
                     st.caption("Soil test values do not change the crop answer. The Fertiliser page uses them.")
             else:
-                show_district_result(out["res"], out["district"], out["soil"], out["data_mode"])
+                shown, level = show_district_result(out["res"], out["district"], out["soil"], out["data_mode"])
+                if out["data_mode"] != "mock":           # placeholders of the stub are not real answers
+                    history.remember(history.district_record(out["res"], shown, level, out["district"],
+                                                             out["season"], out["soil"]))
     if out.get("kind") == "point" and out["res"]["status"] == "ok" and out["res"]["answer"]["kind"] != "none":
         st.write("")
         with st.container(key="card_crops"):
@@ -391,6 +400,7 @@ with right:
         p = st.session_state["point"]
         res = rec.recommend(p["lat"], p["lon"], season)
         show_point_result(res, "map", MODES[0])
+        history.remember(history.point_record(res, "map", st.session_state.get("point_by_user", False)))
 
 if res["status"] == "ok" and res["answer"]["kind"] != "none":
     st.write("")

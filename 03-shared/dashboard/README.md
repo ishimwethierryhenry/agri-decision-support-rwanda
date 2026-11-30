@@ -8,6 +8,7 @@ Streamlit app (D6, task T037). Since the client review of 30 Nov 2026 the top ba
 | Model scores (not in the top bar) | How well every model did in the official evaluation (reports/eval_v2): main score of the 18 combinations on both tests, the score in each district, overall scores (accuracy, balanced accuracy, macro-F1, weighted F1, Cohen's kappa), and precision, recall and F1 of each crop in each district. Then the three tuning rounds (reports/tuning_v1, tuning_v2 and tuning_v3): every method with the protocol settings and tuned, and why the Random Forest of the third round is the model on the map, with how often it is right when it is sure. |
 | Fertiliser recommendation (`pages/fertiliser.py`) | **Use the map**: pick the field as on the crop page; the page shows the district and the soil values the map uses there and asks which crop will be planted, starting from the crop passed from the crop page or the crop recommended at that point. **Type the details**: the crop, and if known the district and soil test values. Then the fertiliser card from the rule engine: product, rate, timing, source with page and link, and the Interim label, under the note "These are interim national rates from published sources until the RAB guideline is available. Organic manure and compost are not covered yet." If no rule fits, it says so and shows no rate. The API serves the same answer as `POST /v1/fertiliser` (contract 1.5, `docs/api_contracts.md`, section 3b). |
 | Pest and disease detection (`pages/diagnosis.py`) | Pick the crop, add one leaf photo, and the page calls `POST /v1/detect` on the crop health detection service (CV workstream, port 8002). It shows the diagnosis with its confidence, "uncertain", or what to fix in the photo. |
+| History (`pages/history.py`) | The saved answers (since 30 Nov 2026, a small prototype of persistence). Type a name and choose "View as: Farmer or Agronomist" in the sidebar (demo roles, not a login). Each crop answer, fertiliser answer and diagnosis result shown to a named user is saved once (a rerun saves nothing more). A farmer sees their own records; an agronomist sees all of them, with counts by kind, district, crop and diagnosed disease, for example "Fall armyworm: 3 detections this week (5 in all)". |
 
 Run from this folder (Python 3.12 or newer, because of the pinned library versions):
 
@@ -63,6 +64,12 @@ The contract is `docs/api_detect.md` in that repository.
 
 - Crop recommendation page, closed expander "How the expert rules work" (`rules_ui.py`): every crop and factor of `01-crop-recommendation/src/models/rules/crop_suitability.yaml` (variable, good range, tolerated range, source), read when the page is drawn; how a crop is scored (1 inside the good range, 0.5 inside the tolerated range, 0 outside, a missing value skipped; the crop score is the mean; below 0.5 for every crop, no answer); the file and the code that reads it (`01-crop-recommendation/src/models/expert_baseline.py`); and for the current field each factor's value and score, through `explain_row` and `score_factor` of that code.
 - Fertiliser recommendation page, closed expander "Where these rates come from" (`fert_ui.py`): the rule or rules of the crop from `fertiliser_rules.yaml`, read when the page is drawn, with product, rate, timing, and the source with its page and link.
+
+## History page
+
+- Storage: `history.py`, one SQLite table (`records`: id, time in UTC, user name, role, kind, district, season, latitude and longitude, a short summary of what was asked, the answer, its confidence and the model or rules version) in `03-shared/dashboard/.history/history.sqlite`. The folder is in `.gitignore`, so the database stays on the computer that runs the app and is never committed.
+- Privacy: a place is kept only for a point the user clicked or typed, rounded to 2 decimals (about 1 km). The GPS points of the CIAT survey fields are never shown or stored. Nothing is saved until a name is typed, and mock (placeholder) answers are not saved.
+- The name and role are kept in session keys and reloaded into the sidebar widgets on each run, so they survive a page switch.
 
 ## Fertiliser recommendation page
 

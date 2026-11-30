@@ -68,3 +68,6 @@ lightning_logs/
 01-crop-recommendation/reports/**/model/
 # Saved jobs of a tuning run (tune.py), only needed to restart or rebuild the report
 01-crop-recommendation/reports/**/_work/
+
+# Saved history of the dashboard (03-shared/dashboard/history.py): local records, never committed
+.history/

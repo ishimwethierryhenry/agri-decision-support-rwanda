@@ -16,6 +16,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import fert_ui  # noqa: E402
+import history  # noqa: E402
 import map_ui  # noqa: E402
 import rec_ui as ui  # noqa: E402
 from map_model import CROP_NAMES, MODEL_SEASON  # noqa: E402  (map_ui puts the model's folder on the path)
@@ -32,13 +33,14 @@ def crop_choice(default, key: str):
                         format_func=CROP_NAMES.get, placeholder="Choose a crop", key=key)
 
 
-def show_advice(crop, soil: dict, district=None) -> None:
+def show_advice(crop, soil: dict, district=None, how: str = "typed", point=None) -> None:
     if not crop:
         ui.head("Fertiliser")
         ui.place("Choose the crop you will plant to see its fertiliser.")
         return
     adv = fert_ui.advice(crop, soil)
     fert_ui.show_card(adv)
+    history.remember(history.fertiliser_record(adv, how, district, point, soil))
     note = fert_ui.soil_note(crop, soil)
     if note:
         st.caption(note)
@@ -94,7 +96,8 @@ if mode == MODES[0]:
             crop = crop_choice(wanted.get("crop") or answer.get("crop"), "fert_crop_map")
         st.write("")
         with st.container(key="card_fert_card"):
-            show_advice(crop, {})
+            show_advice(crop, {}, res.get("district"), "map",
+                        p if st.session_state.get("point_by_user") else None)
 else:
     with left:
         with st.container(key="card_fert_typed"):
