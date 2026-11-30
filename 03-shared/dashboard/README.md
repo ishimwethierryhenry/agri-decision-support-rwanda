@@ -59,6 +59,11 @@ The contract is `docs/api_detect.md` in that repository.
 - Logic: `01-crop-recommendation/src/models/model_scores.py`. It recomputes every number from the committed result files (summaries, results per district and confusion counts), and a test checks that the main score it recomputes equals the official one for every model, district and test.
 - Nothing on this page is trained or tuned: it only reads `01-crop-recommendation/reports/eval_v2` and the three tuning rounds, `tuning_v1`, `tuning_v2` and `tuning_v3`.
 
+## How the rules are shown
+
+- Crop recommendation page, closed expander "How the expert rules work" (`rules_ui.py`): every crop and factor of `01-crop-recommendation/src/models/rules/crop_suitability.yaml` (variable, good range, tolerated range, source), read when the page is drawn; how a crop is scored (1 inside the good range, 0.5 inside the tolerated range, 0 outside, a missing value skipped; the crop score is the mean; below 0.5 for every crop, no answer); the file and the code that reads it (`01-crop-recommendation/src/models/expert_baseline.py`); and for the current field each factor's value and score, through `explain_row` and `score_factor` of that code.
+- Fertiliser recommendation page, closed expander "Where these rates come from" (`fert_ui.py`): the rule or rules of the crop from `fertiliser_rules.yaml`, read when the page is drawn, with product, rate, timing, and the source with its page and link.
+
 ## Fertiliser recommendation page
 
 - Logic: `fert_ui.py` reads `01-crop-recommendation/src/recommendation/rules/fertiliser_rules.yaml` each time it draws a card and asks the rule engine (`fertiliser_engine.py`), the same as the API. The dashboard holds no rate.

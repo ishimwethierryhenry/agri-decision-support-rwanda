@@ -37,12 +37,14 @@ def show_advice(crop, soil: dict, district=None) -> None:
         ui.head("Fertiliser")
         ui.place("Choose the crop you will plant to see its fertiliser.")
         return
-    fert_ui.show_card(fert_ui.advice(crop, soil))
+    adv = fert_ui.advice(crop, soil)
+    fert_ui.show_card(adv)
     note = fert_ui.soil_note(crop, soil)
     if note:
         st.caption(note)
     if district:
         st.caption(f"District: {district}. The interim rates are national, the same in every district.")
+    fert_ui.show_sources(adv)
 
 
 hero("Fertiliser recommendation", "How much <em>fertiliser</em> for my crop?",

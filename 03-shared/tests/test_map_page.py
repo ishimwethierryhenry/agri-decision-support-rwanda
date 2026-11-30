@@ -209,7 +209,7 @@ def test_crop_profile_follows_the_answer():
     assert "Get to know Irish potato" in text and ">Ibirayi<" in text and "Solanum tuberosum" in text
     assert "15 of 15 fit a field at 2,284 m" in text and ">Kinigi<small>1983</small>" in text
     assert "Smart Nkunganire System" in text and 'class="kc-scene"' in text
-    assert [e.label for e in at.expander][-1] == "7 more varieties"
+    assert "7 more varieties" in [e.label for e in at.expander]     # the rules' expander comes after it since 30 Nov
 
 
 def test_two_crop_answer_gets_one_profile_tab_per_crop():

@@ -37,6 +37,7 @@ import crop_ui  # noqa: E402
 import fert_ui  # noqa: E402
 import map_model as mm  # noqa: E402
 import rec_ui as ui  # noqa: E402
+import rules_ui  # noqa: E402
 from map_ui import PILOTS, PROVINCES, pick_point, recommender  # noqa: E402
 from recommend_schemas import LAT_MAX, LAT_MIN, LON_MAX, LON_MIN  # noqa: E402  (client puts apis/ on the path)
 from ui_theme import hero  # noqa: E402
@@ -247,7 +248,9 @@ def typed_answer(rec, district, season, lat, lon, elevation, soil, data_mode) ->
     if (lat is None) != (lon is None):
         return {**out, "error": "Give both the latitude and the longitude, or neither."}
     if lat is not None:
-        return {**out, "kind": "point", "res": rec.recommend(lat, lon, season, elevation_m=elevation)}
+        res = rec.recommend(lat, lon, season, elevation_m=elevation)
+        row = rec.feature_row(lat, lon, res["district"], elevation)[0] if res["status"] == "ok" else None
+        return {**out, "kind": "point", "res": res, "row": row}
     payload = client.build_payload(district, season, 4, ["crops"], None, soil, elevation_m=elevation)
     try:
         res = client.recommend(payload, data_mode, st.session_state.get("base_url", client.DEFAULT_BASE_URL))
@@ -312,6 +315,16 @@ def typed_details(rec) -> None:
         st.write("")
         with st.container(key="card_crops"):
             crop_ui.show(out["res"]["answer"]["crops"], out["res"]["inputs"].get("elevation_m"))
+    st.write("")
+    if out.get("kind") == "point" and out.get("row"):
+        rules_ui.show(out["row"], f"This field: {out['res']['district']}, point {out['res']['point']['lat']}, "
+                                  f"{out['res']['point']['lon']}, with the season B inputs the rules were tested on")
+    elif out.get("kind") == "district" and out["res"].get("inputs_used", {}).get("site"):
+        site = {k: v["value"] for k, v in out["res"]["inputs_used"]["site"].items()}
+        rules_ui.show(site, f"This district: {out['res']['location'].get('district') or out['district']}, "
+                            "with the district-level inputs above")
+    else:
+        rules_ui.show()
 
 
 hero("Crop recommendation", "Which <em>crop</em> fits this field?",
@@ -383,6 +396,14 @@ if res["status"] == "ok" and res["answer"]["kind"] != "none":
     st.write("")
     with st.container(key="card_crops"):
         crop_ui.show(res["answer"]["crops"], res["inputs"].get("elevation_m"))
+
+st.write("")
+if res["status"] == "ok":
+    rules_ui.show(rec.feature_row(p["lat"], p["lon"], res["district"])[0],
+                  f"This field: {res['district']}, point {res['point']['lat']}, {res['point']['lon']}, with the "
+                  "season B inputs the rules were tested on")
+else:
+    rules_ui.show()
 
 if evaluation and res["status"] == "ok":
     st.write("")

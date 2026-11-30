@@ -23,8 +23,14 @@ from map_model import CROP_NAMES  # noqa: E402
 from recommend_schemas import USDA_TEXTURES  # noqa: E402
 
 RULES_PATH = SERVICE_DIR / "rules" / "fertiliser_rules.yaml"
+RULES_FILE = "01-crop-recommendation/src/recommendation/rules/fertiliser_rules.yaml"
 NOTE = ("These are interim national rates from published sources until the RAB guideline is available. "
         "Organic manure and compost are not covered yet.")
+SOIL_LABELS = {"ph_water": "pH in water", "organic_carbon_pct": "organic carbon (%)",
+               "total_nitrogen_pct": "total nitrogen (%)", "phosphorus_mgkg": "phosphorus (mg/kg)",
+               "potassium_cmolkg": "potassium (cmol/kg)", "texture": "texture"}
+OP_WORDS = {"lt": "is below", "lte": "is at most", "gt": "is above", "gte": "is at least", "eq": "is",
+            "in": "is one of", "between": "is between"}
 
 
 def rules() -> fert.RuleSet:
@@ -97,3 +103,32 @@ def soil_note(crop: str, soil: dict) -> Optional[str]:
         return "Your soil test values were checked against the rules for this crop."
     return ("Your soil test values were recorded, but no rule for this crop depends on soil yet, so the rate is the "
             "national one.")
+
+
+def show_sources(adv: dict) -> None:
+    """The rule or rules behind the card, read from the rule file now: product, rate, timing and source."""
+    rs = rules()
+    used = {item["condition_matched"].split(":", 1)[0] for item in adv.get("items", [])}
+    crop_rules = [r for r in rs.rules if r.crop == adv["crop"]]
+    name = CROP_NAMES.get(adv["crop"], adv["crop"])
+    with st.expander("Where these rates come from"):
+        st.markdown(f"The rates are written as data in `{RULES_FILE}` (version {rs.version}). The code that reads "
+                    "them is `fertiliser_engine.py` in the same folder. The app copies nothing from the file: it "
+                    "reads it each time.")
+        if not crop_rules:
+            st.write(f"The file has no rule for {name}.")
+        for r in crop_rules:
+            st.markdown(f"**Rule {r.id}** ({r.status}, " + ("used here" if r.id in used else "not used here") + ")")
+            st.write("Applies to every field of this crop." if not r.when else
+                     "Applies when the " + " and the ".join(f"{SOIL_LABELS.get(var, var)} {OP_WORDS.get(op, op)} {val}"
+                                                            for var, cond in r.when.items()
+                                                            for op, val in cond.items()) + ".")
+            for a in r.advice:
+                rate = f"{a['rate']:g} {a['rate_unit']}" if a.get("rate") is not None else "no rate"
+                when = f", {a['timing'][0].lower()}{a['timing'][1:]}" if a.get("timing") else ", timing not given"
+                st.write(f"- {a.get('product') or a['input_type'].replace('_', ' ')}: {rate}{when}")
+            src = r.source
+            where = ", ".join(str(v) for v in (src.get("section"), f"p. {src['page']}" if src.get("page") else None)
+                              if v)
+            st.caption(f"Source: {src['document']}" + (f", {where}" if where else "")
+                       + (f" ([link]({src['url']}))" if src.get("url") else ""))
