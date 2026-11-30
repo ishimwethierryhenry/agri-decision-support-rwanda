@@ -1,13 +1,17 @@
 """Dashboard (D6). Run from this folder:  python -m streamlit run app.py
 
-Pages:
-  Map            : click a point in a pilot district; one recommended crop with its confidence and fertiliser
-                   (default page). The sidebar's Evaluation view shows the trained model and the rules side by side.
-  Recommendation : calls POST /v1/recommend (Part B).
-  Diagnosis      : one leaf photo -> POST /v1/detect on the crop health detection service (port 8002).
-The data source in the sidebar is for the Recommendation page. Baseline mode (default) runs the real service on
-the B1 expert rules inside the app, so no server is needed. Mock mode shows clearly marked placeholder data from
-the stub. Live mode calls a running service. The Map page always runs its models inside the app.
+Pages (since the client review of 30 Nov 2026, crop and fertiliser are separate, each with two ways in: use the map
+or type the details):
+  Crop recommendation        : pages/map.py, the default page. One recommended crop with its confidence, from the
+                               map or from typed details. The sidebar's Evaluation view shows the trained model and
+                               the rules side by side.
+  Fertiliser recommendation  : pages/fertiliser.py. The fertiliser for the crop you will plant, from the rule file.
+  Pest and disease detection : pages/diagnosis.py. One leaf photo, sent to POST /v1/detect on the crop health
+                               detection service (port 8002).
+The data source in the sidebar is for the Crop recommendation page when a district is typed without coordinates
+(POST /v1/recommend). Baseline mode (default) runs the real service on the B1 expert rules inside the app, so no
+server is needed. Mock mode shows clearly marked placeholder data from the stub. Live mode calls a running service.
+The map and the fertiliser rules always run inside the app.
 pages/scores.py (how well every model did in the official evaluation) stays in the repository for the team, but
 it is not in the navigation since the client review of 30 Nov 2026.
 """
@@ -29,13 +33,13 @@ with st.sidebar:
     st.session_state.setdefault("base_url", "http://127.0.0.1:8001")
     if st.session_state["mode"] == "live":
         st.session_state["base_url"] = st.text_input("Service URL", st.session_state["base_url"])
-    st.caption("The data source is for the Crop and fertiliser page. The map page runs its trained model and the "
-               "rules inside the app.")
+    st.caption("The data source is for a crop recommendation from a typed district without coordinates. The map "
+               "and the fertiliser rules always run inside the app.")
 
 pages = {  # short label of the top bar button: page
-    "Map": st.Page("pages/map.py", title="Map: crop for a field", default=True),
-    "Crop and fertiliser": st.Page("pages/recommendation.py", title="Crop and fertiliser"),
-    "Diagnosis": st.Page("pages/diagnosis.py", title="Crop health diagnosis"),
+    "Crop recommendation": st.Page("pages/map.py", title="Crop recommendation", default=True),
+    "Fertiliser recommendation": st.Page("pages/fertiliser.py", title="Fertiliser recommendation"),
+    "Pest and disease detection": st.Page("pages/diagnosis.py", title="Pest and disease detection"),
 }
 # The top bar (ui_theme.py) replaces the sidebar page list; the sidebar keeps the settings above
 current = st.navigation(list(pages.values()), position="hidden")

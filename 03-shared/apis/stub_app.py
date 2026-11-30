@@ -15,8 +15,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 import recommend_examples as ex
-from recommend_schemas import (CANDIDATE_CROPS, CONTRACT_VERSION, ErrorEnvelope, HealthResponse, MetadataResponse,
-                               PointRequest, PointResponse, RecommendRequest, RecommendResponse)
+from recommend_schemas import (CANDIDATE_CROPS, CONTRACT_VERSION, ErrorEnvelope, FertiliserRequest, FertiliserResponse,
+                               HealthResponse, MetadataResponse, PointRequest, PointResponse, RecommendRequest,
+                               RecommendResponse)
 
 app = FastAPI(title="Recommendation API (STUB)", version=CONTRACT_VERSION)
 
@@ -78,4 +79,14 @@ def recommend_point(req: PointRequest):
     out["location"] = {**out["location"], "lat": req.lat, "lon": req.lon}
     out["warnings"].append({"code": "STUB_RESPONSE", "message": "Canned example answer for one Nyagatare point. "
                                                                  "Not a real recommendation for this point."})
+    return out
+
+
+@app.post("/v1/fertiliser", response_model=FertiliserResponse)
+def fertiliser(req: FertiliserRequest):
+    out = deepcopy(ex.RESPONSE_FERTILISER_OK)
+    out["request_id"] = _rid()
+    out["generated_at"] = datetime.now(timezone.utc)
+    out["warnings"].append({"code": "STUB_RESPONSE", "message": "Canned example answer for maize. Not real advice "
+                                                                 "for the crop asked."})
     return out

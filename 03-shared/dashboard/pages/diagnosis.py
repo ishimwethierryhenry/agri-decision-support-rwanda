@@ -95,7 +95,7 @@ def show_result(res: dict) -> None:
 <p class="muted">Tip: one leaf filling the frame, in daylight, with the phone held still.</p>""")
 
 
-hero("Leaf diagnosis", "What is <em>harming</em> my crop?",
+hero("Pest and disease detection", "What is <em>harming</em> my crop?",
      "Pick the crop, then photograph one leaf in daylight, filling the frame. The crop's own model "
      "checks it for diseases and pests.")
 st.write("")

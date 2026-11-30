@@ -1,7 +1,8 @@
 """Pydantic models for the Recommendation API contract (version 1.4: 1.0 plus optional fields for the tuned model in 1.1;
 no field changes in 1.2, where the point route lets the method that names the right crop first more often answer;
 in 1.3 the point route gives one crop, two crops or no answer, with the confidence of answers like it; no field changes
-in 1.4, where the model on the map is the Random Forest of the third round of tuning, with crop weights).
+in 1.4, where the model on the map is the Random Forest of the third round of tuning, with crop weights; in 1.5 the
+fertiliser for one crop on its own route, POST /v1/fertiliser, and the include_fertiliser flag of the point route).
 
 These models are the executable form of docs/api_contracts.md. If a field changes,
 change this file and the document together, and bump CONTRACT_VERSION.
@@ -15,7 +16,7 @@ from typing import Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-CONTRACT_VERSION = "1.4"
+CONTRACT_VERSION = "1.5"
 
 # Approximate bounding box of Rwanda (decimal degrees, WGS84).
 LAT_MIN, LAT_MAX = -2.9, -1.0
@@ -222,6 +223,9 @@ class PointRequest(Strict):
                                                      "elevation of the CIAT fields in the nearest 2 km block.")
     include_evaluation: bool = Field(False, description="Also return both methods' rankings and tested scores, "
                                                         "for evaluators. Users only need the recommendation.")
+    include_fertiliser: bool = Field(True, description="Added in 1.5. false gives the crop answer on its own: "
+                                                       "fertiliser and fertiliser_second are null. "
+                                                       "POST /v1/fertiliser gives the fertiliser for a crop.")
 
 
 class Confidence(Strict):
@@ -333,6 +337,38 @@ class PointResponse(Strict):
         if r and r.kind == "two_crops" and (not r.crops or len(r.crops) != 2 or r.close_second != r.crops[1]):
             raise ValueError("a two-crop answer needs its two crops, the second one as close_second")
         return self
+
+
+# ---------------------------------------- fertiliser for one crop on its own (POST /v1/fertiliser, added in 1.5)
+class FertiliserRequest(Strict):
+    # The example the /docs page fills in, so "Try it out" works with one click on Execute.
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{"crop": "maize"}]})
+
+    crop: str = Field(..., pattern=r"^[a-z_]{2,30}$", description="Crop code from GET /v1/metadata.")
+    soil: Optional[SoilInput] = Field(None, description="Optional soil test values, the same fields as in "
+                                                        "POST /v1/recommend.")
+    district: Optional[str] = Field(None, min_length=2, max_length=40, description="Optional pilot district.")
+    lat: Optional[float] = Field(None, ge=LAT_MIN, le=LAT_MAX, description="Optional, with lon.")
+    lon: Optional[float] = Field(None, ge=LON_MIN, le=LON_MAX, description="Optional, with lat.")
+
+    @model_validator(mode="after")
+    def lat_and_lon_together(self) -> "FertiliserRequest":
+        if (self.lat is None) != (self.lon is None):
+            raise ValueError("lat and lon must be given together")
+        return self
+
+
+class FertiliserResponse(Strict):
+    request_id: str
+    api_version: str = CONTRACT_VERSION
+    rules_version: str
+    generated_at: datetime
+    location: Optional[ResolvedLocation] = Field(None, description="The district or point of the request, if one "
+                                                                   "was given. The interim rates are national.")
+    fertiliser: FertiliserAdvice = Field(..., description="The same object as fertiliser in the other routes.")
+    inputs_used: InputsUsed
+    warnings: list[Warning_] = Field(default_factory=list)
+    disclaimer: str = DISCLAIMER
 
 
 # ----------------------------------------------------------------- errors

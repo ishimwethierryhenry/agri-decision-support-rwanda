@@ -202,7 +202,7 @@ def profile_html(crop: str, elevation_m: Optional[float], uid: str) -> tuple:
     inputs = prof["inputs"]
     bottom = (note + '<div class="kc-row2">'
               f'<div class="kc-box"><b>Watch out for</b><p>{watch["text"]} {_ref(numbers, watch["source"])} '
-              'For a check from a leaf photo, open Diagnosis in the top bar.</p></div>'
+              'For a check from a leaf photo, open Pest and disease detection in the top bar.</p></div>'
               f'<div class="kc-box sns"><b>{inputs["title"]}</b><p>{inputs["text"]} {_ref(numbers, inputs["source"])}'
               '</p></div></div>'
               '<div class="kc-src"><b>Sources</b><br>'

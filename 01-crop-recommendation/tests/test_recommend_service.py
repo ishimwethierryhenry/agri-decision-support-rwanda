@@ -15,7 +15,8 @@ sys.path.insert(0, str(ROOT / "03-shared" / "apis"))
 from fastapi.testclient import TestClient  # noqa: E402
 
 import service  # noqa: E402
-from recommend_schemas import ErrorEnvelope, MetadataResponse, PointResponse, RecommendResponse  # noqa: E402
+from recommend_schemas import (ErrorEnvelope, FertiliserResponse, MetadataResponse, PointResponse,  # noqa: E402
+                               RecommendResponse)
 
 client = TestClient(service.app)
 
@@ -36,7 +37,7 @@ def codes(resp):
 
 def test_health_says_what_can_answer(monkeypatch):
     j = client.get("/v1/health").json()
-    assert j["rules_loaded"] and j["api_version"] == "1.4" and j["status"] == "ok"   # XGBoost is not needed any more
+    assert j["rules_loaded"] and j["api_version"] == "1.5" and j["status"] == "ok"   # XGBoost is not needed any more
     monkeypatch.setattr(service, "map_ready", lambda: False)                         # model settings or data missing
     assert client.get("/v1/health").json()["status"] == "degraded"
 
@@ -264,7 +265,7 @@ def point(body):
 
 def test_point_gives_one_answer_with_confidence_and_fertiliser():
     resp, r = point({"lat": -1.35, "lon": 30.30, "season": "B"})             # Nyagatare: Random Forest answers
-    assert r.headers["X-Request-ID"] == resp.request_id and resp.api_version == "1.4"
+    assert r.headers["X-Request-ID"] == resp.request_id and resp.api_version == "1.5"
     a = resp.recommendation
     assert resp.location.district == "Nyagatare" and a.crop == "maize" and a.method == "random_forest"
     assert a.kind == "one_crop" and a.crops == ["maize"] and a.close_second is None
@@ -342,3 +343,82 @@ def test_point_request_errors_use_the_envelope():
     assert r.status_code == 422 and ErrorEnvelope(**r.json()).error.code == "VALIDATION_ERROR"
     r = client.post("/v1/recommend/point", json={"lat": -5.0, "lon": 29.6, "season": "B"})
     assert r.status_code == 422 and ErrorEnvelope(**r.json()).error.code == "OUT_OF_BOUNDS"
+
+
+# ------------------------------------------------------------ added in 1.5: crop and fertiliser apart
+def test_point_without_fertiliser_gives_the_crop_answer_alone():
+    with_f, _ = point({"lat": -2.196, "lon": 29.592, "season": "B"})                # Ruhango: beans or maize
+    alone, _ = point({"lat": -2.196, "lon": 29.592, "season": "B", "include_fertiliser": False})
+    assert alone.recommendation == with_f.recommendation and alone.inputs_used == with_f.inputs_used
+    assert alone.fertiliser is None and alone.fertiliser_second is None
+    assert with_f.fertiliser is not None and with_f.fertiliser_second is not None   # default true, as in 1.4
+    assert "FERTILISER_INTERIM" in codes(with_f) and "FERTILISER_INTERIM" not in codes(alone)
+    assert codes(alone) == [c for c in codes(with_f) if c not in service.FERTILISER_CODES]
+
+
+def fertiliser(body):
+    r = client.post("/v1/fertiliser", json=body)
+    assert r.status_code == 200, r.text
+    return FertiliserResponse(**r.json()), r
+
+
+def test_fertiliser_for_a_crop_alone():
+    resp, r = fertiliser({"crop": "maize"})
+    assert r.headers["X-Request-ID"] == resp.request_id and resp.api_version == "1.5"
+    f = resp.fertiliser
+    assert f.crop == "maize" and f.status == "ok"
+    assert [(i.product, i.rate, i.rate_unit, i.timing) for i in f.items] == [
+        ("DAP (18-46-0)", 100, "kg/ha", "At planting"),
+        ("Urea (46% N)", 100, "kg/ha", "Top dressing at 6 to 8 leaves, about 4 to 6 weeks after emergence")]
+    assert all(i.explanation.startswith("Interim:") and i.source.url and i.source.page for i in f.items)
+    assert codes(resp) == ["FERTILISER_INTERIM"] and resp.location is None
+    assert resp.rules_version == service.RULES_VERSION
+    # the same object as the other routes give for maize
+    other, _ = ok({"district": "Musanze", "season": "B", "crop": "maize", "include": ["fertiliser"]})
+    assert other.fertiliser == f
+
+
+def test_fertiliser_with_soil_values_and_a_place():
+    resp, _ = fertiliser({"crop": "irish_potato", "district": "Musanze",
+                          "soil": {"ph_water": 5.4, "organic_carbon_pct": 2.1}})
+    assert [(i.product, i.rate) for i in resp.fertiliser.items] == [("NPK 17-17-17", 300)]
+    assert resp.inputs_used.soil.values["ph_water"].value == 5.4
+    assert resp.inputs_used.soil.values["ph_water"].source == "user"
+    assert resp.inputs_used.soil.missing == ["total_nitrogen_pct"]
+    assert resp.location.district == "Musanze" and resp.location.resolution == "district"
+    resp, _ = fertiliser({"crop": "beans", "lat": -1.50, "lon": 29.60})
+    assert resp.location.district == "Musanze" and resp.location.resolution == "point"
+    assert "LOCATION_MATCHED_TO_NEAREST_DISTRICT" in codes(resp)
+
+
+def test_fertiliser_soil_values_choose_the_rule(monkeypatch):
+    """With a rule that needs a soil value, the value decides; without it there is no match and no rate.
+    The rule below is a TEST FIXTURE, not agronomic advice."""
+    import fertiliser_engine as fe
+    fixture = fe.parse_rules({"version": "test", "rules": [{
+        "id": "maize-test-01", "crop": "maize", "status": "verified", "when": {"ph_water": {"lt": 5.5}},
+        "source": {"document": "TEST FIXTURE ONLY, not a real guideline", "page": "0"},
+        "advice": [{"input_type": "lime", "rate": 1.0, "rate_unit": "t/ha"}]}]})
+    monkeypatch.setattr(service, "FERT_RULES", fixture)
+    resp, _ = fertiliser({"crop": "maize"})
+    assert resp.fertiliser.status == "no_matching_rule" and resp.fertiliser.items == []
+    assert codes(resp) == ["NO_GUIDELINE_RULE_FOUND"]
+    resp, _ = fertiliser({"crop": "maize", "soil": {"ph_water": 5.0}})
+    assert resp.fertiliser.status == "ok" and resp.fertiliser.items[0].condition_matched.startswith("maize-test-01")
+
+
+@pytest.mark.parametrize("body,code", [
+    ({"crop": "cassava"}, "UNSUPPORTED_CROP"),
+    ({}, "VALIDATION_ERROR"),
+    ({"crop": "Maize"}, "VALIDATION_ERROR"),
+    ({"crop": "maize", "lat": -1.5}, "VALIDATION_ERROR"),
+    ({"crop": "maize", "lat": -5.0, "lon": 29.6}, "OUT_OF_BOUNDS"),
+    ({"crop": "maize", "district": "Kigali"}, "UNKNOWN_DISTRICT"),
+    ({"crop": "maize", "soil": {"ph_water": 11}}, "VALIDATION_ERROR"),
+    ({"crop": "maize", "season": "B"}, "VALIDATION_ERROR"),
+])
+def test_fertiliser_errors_use_the_envelope(body, code):
+    r = client.post("/v1/fertiliser", json=body)
+    assert r.status_code == 422
+    env = ErrorEnvelope(**r.json())
+    assert env.error.code == code and env.error.request_id == r.headers["X-Request-ID"]

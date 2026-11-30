@@ -45,15 +45,23 @@ def test_unreachable_live_service_gives_a_clear_error():
     assert "Could not reach" in str(exc.value)
 
 
-def test_recommendation_page_renders_and_submits_in_mock_mode():
-    at = st_testing.AppTest.from_file(str(DASH / "pages" / "recommendation.py"), default_timeout=30)
-    at.session_state["mode"] = "mock"
+def _typed_district(mode: str, base_url: str = "http://127.0.0.1:8001"):
+    """The crop page's second way in with a district only: POST /v1/recommend through the sidebar's data source.
+    Since 30 Nov 2026 this replaces the Crop and fertiliser page."""
+    at = st_testing.AppTest.from_file(str(DASH / "pages" / "map.py"), default_timeout=60)
+    at.session_state["mode"], at.session_state["base_url"] = mode, base_url
     at.run()
-    assert not at.exception
+    at.radio(key="pills_crop_mode").set_value("Type the details").run()
+    at.selectbox(key="typed_district").set_value("Musanze")
     at.button[0].click().run()
     assert not at.exception
-    assert any("Suggested crops" in s.value for s in at.subheader)
+    return at
+
+
+def test_typed_district_answer_in_mock_mode():
+    at = _typed_district("mock")
     assert any("placeholder" in w.value.lower() for w in at.warning)
+    assert any("District-level answer from the expert rules" in m.value for m in at.markdown)
 
 
 def test_diagnosis_page_waits_for_a_photo():
@@ -122,17 +130,17 @@ def test_baseline_mode_calls_the_real_service():
     assert client.get_metadata("baseline")["crops"] == ["beans", "irish_potato", "maize", "rice"]
 
 
-def test_recommendation_page_renders_and_submits_in_baseline_mode():
-    at = st_testing.AppTest.from_file(str(DASH / "pages" / "recommendation.py"), default_timeout=30)
-    at.session_state["mode"] = "baseline"
-    at.run()
-    assert not at.exception
-    assert any("Baseline mode" in i.value for i in at.info)
-    at.button[0].click().run()
-    assert not at.exception
-    assert any("Suggested crops for" in s.value for s in at.subheader)
-    assert any(w.value.startswith("The fertiliser rates are interim") for w in at.warning)
+def test_typed_district_answer_in_baseline_mode():
+    at = _typed_district("baseline")
+    text = " ".join(m.value for m in at.markdown)
+    assert "District-level answer from the expert rules: Musanze" in text and ">Irish potato<" in text
     assert not any("placeholder" in w.value.lower() for w in at.warning)
+    assert "Fertiliser for" not in text                         # the fertiliser has its own page since 30 Nov
+
+
+def test_typed_district_answer_in_live_mode_without_a_service():
+    at = _typed_district("live", "http://127.0.0.1:9")
+    assert any("Could not reach the service" in e.value for e in at.error)
 
 
 def test_baseline_service_errors_reach_the_page_as_api_errors():

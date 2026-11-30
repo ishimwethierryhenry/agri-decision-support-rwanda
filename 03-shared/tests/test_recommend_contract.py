@@ -1,4 +1,4 @@
-"""Contract tests for the Recommendation API (version 1.0).
+"""Contract tests for the Recommendation API (version 1.0, with the additions up to 1.5).
 
 Run from the repository root:  python -m pytest 03-shared/tests -q
 """
@@ -11,8 +11,8 @@ from pydantic import ValidationError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apis"))
 
 import recommend_examples as ex  # noqa: E402
-from recommend_schemas import (ErrorEnvelope, FertiliserAdvice, PointRequest, PointResponse,  # noqa: E402
-                               RecommendRequest, RecommendResponse)
+from recommend_schemas import (CONTRACT_VERSION, ErrorEnvelope, FertiliserAdvice, FertiliserRequest,  # noqa: E402
+                               FertiliserResponse, PointRequest, PointResponse, RecommendRequest, RecommendResponse)
 
 
 # ------------------------------------------------------------ examples parse
@@ -216,6 +216,61 @@ def test_point_response_is_one_answer_or_an_abstain():
     bad = {**ok["recommendation"], "confidence": {**ok["recommendation"]["confidence"], "tested_hit_rate": 1.2}}
     with pytest.raises(ValidationError):
         PointResponse(**{**ok, "recommendation": bad})
+
+
+# ------------------------------------------------------------ added in 1.5: crop and fertiliser apart
+def test_version_1_5_and_every_example_says_so():
+    assert CONTRACT_VERSION == "1.5"
+    for name in ("RESPONSE_OK", "RESPONSE_ABSTAIN", "RESPONSE_POINT_OK", "RESPONSE_POINT_TWO_CROPS",
+                 "RESPONSE_POINT_OUTSIDE", "RESPONSE_FERTILISER_OK", "RESPONSE_FERTILISER_NO_RULE"):
+        assert getattr(ex, name)["api_version"] == "1.5", name
+
+
+def test_fertiliser_examples_are_valid():
+    assert FertiliserRequest(**ex.REQUEST_FERTILISER).crop == "maize"             # crop only
+    with_soil = FertiliserRequest(**ex.REQUEST_FERTILISER_SOIL)                   # crop with soil test values
+    assert with_soil.soil.ph_water == 5.4 and with_soil.district == "Musanze"
+    ok = FertiliserResponse(**ex.RESPONSE_FERTILISER_OK)
+    assert ok.fertiliser.status == "ok" and ok.fertiliser.items and ok.location is None
+    assert [w.code for w in ok.warnings] == ["FERTILISER_INTERIM"]
+    none = FertiliserResponse(**ex.RESPONSE_FERTILISER_NO_RULE)                   # no matching rule: no rate
+    assert none.fertiliser.status == "no_matching_rule" and none.fertiliser.items == []
+    assert [w.code for w in none.warnings] == ["NO_GUIDELINE_RULE_FOUND"]
+
+
+@pytest.mark.parametrize("body", [{}, {"crop": "Maize"}, {"crop": "maize", "lat": -1.5},
+                                  {"crop": "maize", "lat": 10.0, "lon": 29.6}, {"crop": "maize", "season": "B"},
+                                  {"crop": "maize", "soil": {"ph_water": 2.5}}, {"crop": "maize", "district": "M"}])
+def test_fertiliser_request_rules(body):
+    with pytest.raises(ValidationError):
+        FertiliserRequest(**body)
+
+
+def test_fertiliser_response_needs_the_fertiliser_object():
+    ok = dict(ex.RESPONSE_FERTILISER_OK)
+    with pytest.raises(ValidationError):
+        FertiliserResponse(**{**ok, "fertiliser": None})
+    with pytest.raises(ValidationError):                       # no_matching_rule never comes with a rate
+        FertiliserResponse(**{**ok, "fertiliser": {**ok["fertiliser"], "status": "no_matching_rule"}})
+
+
+def test_point_include_fertiliser_flag():
+    assert PointRequest(**ex.REQUEST_POINT).include_fertiliser is True              # 1.4 clients get fertiliser
+    assert PointRequest(**ex.REQUEST_POINT, include_fertiliser=False).include_fertiliser is False
+    alone = PointResponse(**{**ex.RESPONSE_POINT_TWO_CROPS, "fertiliser": None, "fertiliser_second": None})
+    assert alone.recommendation.crops == ["beans", "maize"] and alone.fertiliser is None
+
+
+def test_stub_fertiliser_route_follows_contract():
+    from fastapi.testclient import TestClient
+    from stub_app import app
+    c = TestClient(app)
+    r = c.post("/v1/fertiliser", json=ex.REQUEST_FERTILISER)
+    assert r.status_code == 200
+    body = FertiliserResponse(**r.json())
+    assert any(w.code == "STUB_RESPONSE" for w in body.warnings)
+    assert ErrorEnvelope(**c.post("/v1/fertiliser", json={"crop": "maize", "lat": 10, "lon": 29.6}).json()
+                         ).error.code == "OUT_OF_BOUNDS"
 
 
 def test_stub_point_route_follows_contract():

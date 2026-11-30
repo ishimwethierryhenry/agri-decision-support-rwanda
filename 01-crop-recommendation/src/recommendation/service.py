@@ -1,5 +1,6 @@
-"""Recommendation service (contract 1.1): POST /v1/recommend on the B1 expert rules, and POST /v1/recommend/point,
-the one answer of the dashboard map.
+"""Recommendation service (contract 1.5): POST /v1/recommend on the B1 expert rules, POST /v1/recommend/point,
+the one answer of the dashboard map, and since 1.5 POST /v1/fertiliser, the fertiliser for one crop on its own
+(client review of 30 Nov 2026: crop and fertiliser recommendations are separate).
 
 It follows the contract in docs/api_contracts.md (models in 03-shared/apis/recommend_schemas.py).
 POST /v1/recommend/point runs map_model.MapRecommender, the same code as the dashboard map: one crop per point, from
@@ -40,8 +41,9 @@ for p in (HERE, HERE.parent / "models", REPO / "03-shared" / "apis"):
 
 import expert_baseline as b1  # noqa: E402
 import fertiliser_engine as fert  # noqa: E402
-from recommend_schemas import (CONTRACT_VERSION, ErrorEnvelope, HealthResponse, MetadataResponse,  # noqa: E402
-                               PointRequest, PointResponse, RecommendRequest, RecommendResponse)
+from recommend_schemas import (CONTRACT_VERSION, ErrorEnvelope, FertiliserRequest,  # noqa: E402
+                               FertiliserResponse, HealthResponse, MetadataResponse, PointRequest, PointResponse,
+                               RecommendRequest, RecommendResponse)
 
 PROFILES_PATH = HERE / "district_profiles.json"
 FERTILISER_RULES_PATH = HERE / "rules" / "fertiliser_rules.yaml"
@@ -226,6 +228,24 @@ def soil_inputs(req: RecommendRequest) -> tuple[dict, dict]:
     return given, used
 
 
+def check_crop(crop: Optional[str]) -> None:
+    if crop and crop not in SUPPORTED_CROPS:
+        raise ApiError("UNSUPPORTED_CROP", f"Crop '{crop}' is not supported. See GET /v1/metadata.",
+                       details=[{"field": "crop", "issue": f"supported: {', '.join(SUPPORTED_CROPS)}"}])
+
+
+def fertiliser_advice(crop: str, soil: dict, warnings: list) -> dict:
+    """The fertiliser engine's answer for one crop, and the warning that goes with it. It never invents a rate."""
+    advice = fert.recommend(FERT_RULES, crop, soil)
+    if advice["status"] == "no_matching_rule":
+        warnings.append({"code": "NO_GUIDELINE_RULE_FOUND",
+                         "message": "No fertiliser guideline rule fits this crop and soil, so no fertiliser "
+                                    "advice is given."})
+    elif fert.interim_rules_used(FERT_RULES, advice):
+        warnings.append({"code": "FERTILISER_INTERIM", "message": FERTILISER_INTERIM_MESSAGE})
+    return advice
+
+
 # ---------------------------------------------------------------- endpoints
 _MAP: dict[str, Any] = {}
 
@@ -269,9 +289,7 @@ def metadata():
 
 @app.post("/v1/recommend", response_model=RecommendResponse)
 def recommend(req: RecommendRequest, request: Request):
-    if req.crop and req.crop not in SUPPORTED_CROPS:
-        raise ApiError("UNSUPPORTED_CROP", f"Crop '{req.crop}' is not supported. See GET /v1/metadata.",
-                       details=[{"field": "crop", "issue": f"supported: {', '.join(SUPPORTED_CROPS)}"}])
+    check_crop(req.crop)
     warnings: list[dict] = []
     district, location = resolve_location(req, warnings)
     row, site = site_inputs(req, district, warnings)
@@ -319,13 +337,7 @@ def recommend(req: RecommendRequest, request: Request):
     if "fertiliser" in req.include:
         target = req.crop or (None if abstain else ranked[0]["crop"])
         if target:
-            fertiliser = fert.recommend(FERT_RULES, target, soil_given)
-            if fertiliser["status"] == "no_matching_rule":
-                warnings.append({"code": "NO_GUIDELINE_RULE_FOUND",
-                                 "message": "No fertiliser guideline rule fits this crop and soil, so no fertiliser "
-                                            "advice is given."})
-            elif fert.interim_rules_used(FERT_RULES, fertiliser):
-                warnings.append({"code": "FERTILISER_INTERIM", "message": FERTILISER_INTERIM_MESSAGE})
+            fertiliser = fertiliser_advice(target, soil_given, warnings)
         else:
             warnings.append({"code": "FERTILISER_SKIPPED",
                              "message": "No crop to give fertiliser advice for. Name a crop in the request."})
@@ -348,15 +360,18 @@ def recommend(req: RecommendRequest, request: Request):
 
 
 OUTSIDE_CODES = {"outside_rwanda": "OUTSIDE_RWANDA", "outside_pilot": "OUTSIDE_PILOT_DISTRICTS"}
+FERTILISER_CODES = {"FERTILISER_INTERIM", "NO_GUIDELINE_RULE_FOUND"}   # left out with include_fertiliser false
 
 
 @app.post("/v1/recommend/point", response_model=PointResponse)
 def recommend_point(req: PointRequest, request: Request):
     """The map's answer for a point: one crop, or two crops that fit about equally, with the confidence of answers
-    like it and the fertiliser; no answer (abstain) when nothing tested is reliable enough there (since 1.3)."""
+    like it and the fertiliser; no answer (abstain) when nothing tested is reliable enough there (since 1.3). With
+    include_fertiliser false (since 1.5) the crop answer comes on its own, without fertiliser."""
     mm, rec = map_recommender()
     res = rec.recommend(req.lat, req.lon, req.season, elevation_m=req.elevation_m)
-    warnings = [{"code": c, "message": m} for c, m in zip(res["warning_codes"], res["warnings"])]
+    warnings = [{"code": c, "message": m} for c, m in zip(res["warning_codes"], res["warnings"])
+                if req.include_fertiliser or c not in FERTILISER_CODES]
     ok = res["status"] == "ok"
     base = {"request_id": _rid(request), "model_version": f"{mm.MODEL_NAME}, trained on the 1,904 CIAT fields",
             "rules_version": RULES_VERSION, "generated_at": datetime.now(timezone.utc),
@@ -379,7 +394,8 @@ def recommend_point(req: PointRequest, request: Request):
                                                  "lowered_by": a["lowered_by"], "basis": a["basis"],
                                                  "tested_fields": a["tested_fields"], "situation": a["situation"]},
                                   "close_second": a["close_second"], "alternatives": a["others"], "why": a["why"]},
-               "fertiliser": res["fertiliser"], "fertiliser_second": res["fertiliser_second"]}
+               "fertiliser": res["fertiliser"] if req.include_fertiliser else None,
+               "fertiliser_second": res["fertiliser_second"] if req.include_fertiliser else None}
     out["inputs_used"] = {"elevation_m": inp["elevation_m"], "elevation_source": inp["block"]["elevation_source"],
                           "soil_texture": inp["soil_texture"], "soil_0_20cm": inp["soil_0_20cm"],
                           "field_data_from": {"n_ciat_fields": inp["block"]["n_fields"],
@@ -398,3 +414,25 @@ def recommend_point(req: PointRequest, request: Request):
             "tested_main_score_new_fields": {mm.API_METHOD: res["model"]["tested"].get("new_fields"),
                                              "expert_rules": res["rules"]["tested"].get("new_fields")}}
     return out
+
+
+@app.post("/v1/fertiliser", response_model=FertiliserResponse)
+def fertiliser(req: FertiliserRequest, request: Request):
+    """Fertiliser for one crop on its own (since 1.5): a farmer may want a crop answer without fertiliser, or the
+    fertiliser for a crop already chosen. Same rule engine and rule file as the other routes. A district or a point
+    is optional and only echoed, because the interim national rates are the same for every field."""
+    check_crop(req.crop)
+    warnings: list[dict] = []
+    location = None
+    if req.district or req.lat is not None:
+        _, location = resolve_location(req, warnings)
+    soil_given, soil_used = soil_inputs(req)
+    return {
+        "request_id": _rid(request),
+        "rules_version": RULES_VERSION,
+        "generated_at": datetime.now(timezone.utc),
+        "location": location,
+        "fertiliser": fertiliser_advice(req.crop, soil_given, warnings),
+        "inputs_used": {"soil": soil_used},
+        "warnings": warnings,
+    }

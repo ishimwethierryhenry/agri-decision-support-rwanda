@@ -49,12 +49,13 @@ def place(text: str) -> None:
     html(f'<div class="place">{text}</div>')
 
 
-def answer(crop_name: str, level: str, share: Optional[float], note: str) -> None:
+def answer(crop_name: str, level: str, share: Optional[float], note: str, kind: str = "confidence") -> None:
     """The answer: confidence badge, the crop (or 'Beans or maize' for two crops) as the card title, the tested rate
-    of answers like it as a bar, then the note."""
+    of answers like it as a bar, then the note. The district-level answer of the expert rules has a reliability level
+    instead of a confidence (kind="reliability"), and no bar."""
     cls, words = LEVEL_BADGE[level]
     bar = f'<div class="confidence"><div style="width:{share:.0%}"></div></div>' if share is not None else ""
-    html(f'<span class="result-badge {cls}">{words} confidence</span>'
+    html(f'<span class="result-badge {cls}">{words} {kind}</span>'
          f'<div class="card-title" style="margin-top:12px">{crop_name}</div>{bar}'
          f'<div class="muted">{note}</div>')
 
