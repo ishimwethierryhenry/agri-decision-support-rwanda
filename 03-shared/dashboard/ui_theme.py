@@ -52,6 +52,11 @@ CSS = """
 .st-key-nav a p { font-weight: 500; }
 .st-key-nav_current a, .st-key-nav_current a:hover { background: var(--ink); border-color: var(--ink); }
 .st-key-nav_current a p { color: #fff !important; }
+/* wide screens: the nav column takes more of the top bar, so all the pages fit on one line */
+@media (min-width: 1300px) {
+  [data-testid="stHorizontalBlock"]:has(.st-key-nav) > [data-testid="stColumn"] { flex: 1 1 0 !important; width: auto !important; }
+  [data-testid="stHorizontalBlock"]:has(.st-key-nav) > [data-testid="stColumn"]:has(.st-key-nav) { flex-grow: 6 !important; }
+}
 @media (max-width: 640px) {
   .st-key-nav { width: 100%; flex-wrap: wrap; justify-content: center; gap: 4px; }
   .st-key-nav a { padding: 6px 8px; }
