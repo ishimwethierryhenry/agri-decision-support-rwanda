@@ -144,6 +144,26 @@ def test_sidebar_asks_for_a_name_and_a_role():
     assert "History" in [p.proto.label for p in at.get("page_link")]
 
 
+def _sidebar_text(name="", role="Farmer"):
+    """What the sidebar writes for this name and role (a fresh app each time: AppTest draws the part of app.py only
+    on the first run)."""
+    at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=60)
+    at.session_state["user_name"], at.session_state["user_role"] = name, role
+    at.run()
+    assert not at.exception
+    return " ".join(m.value for m in at.sidebar.markdown)
+
+
+def test_sidebar_shows_who_is_using_the_app():
+    """The first card of the sidebar: initials, name and role once a name is typed, else a short prompt. The name is
+    written as text, never run as HTML."""
+    assert "<b>No name yet</b><span>Type your name to save your answers.</span>" in _sidebar_text()
+    side = _sidebar_text("Aline Uwase", "Agronomist")
+    assert '"side-avatar">AU<' in side and "<b>Aline Uwase</b><span>Agronomist view</span>" in side
+    side = _sidebar_text("<img src=x onerror=alert(1)>")
+    assert "<img" not in side and "&lt;img src=x onerror=alert(1)&gt;" in side
+
+
 def test_fertiliser_and_diagnosis_pages_save_what_they_show(db, monkeypatch):
     import io
 

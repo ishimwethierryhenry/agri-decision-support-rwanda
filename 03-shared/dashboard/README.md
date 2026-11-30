@@ -28,9 +28,10 @@ least 4.5:1 against its own background (WCAG AA, checked by `03-shared/tests/tes
 shown at full opacity, and the main panel uses about 94% of the window width. `app.py` applies it once before running
 the page, so the pages themselves stay plain Streamlit. `rec_ui.py` adds the parts that the Crop recommendation,
 Fertiliser recommendation and Model scores pages share with the Pest and disease detection page: numbered steps, card headings, and the answer shown
-as a confidence badge, the crop name and a bar. The sidebar keeps the settings (data source, Evaluation
-view, detection service URL). It starts closed so the pages get the full width; the >> button at the top left
-opens it. `.streamlit/config.toml` sets the green theme; Streamlit reads it when the app is
+as a confidence badge, the crop name and a bar. The sidebar keeps the settings, as cards under a small crop-row
+banner: your name and role, the data source, and the settings of the open page (Evaluation view, detection service
+URL). Settings that only the team needs carry a "For the team" tag. It starts closed so the pages get the full width;
+the >> button at the top left opens it. `.streamlit/config.toml` sets the green theme; Streamlit reads it when the app is
 started from this folder.
 
 ## Crop profile (map page)

@@ -41,7 +41,7 @@ import rec_ui as ui  # noqa: E402
 import rules_ui  # noqa: E402
 from map_ui import PILOTS, PROVINCES, pick_point, recommender  # noqa: E402
 from recommend_schemas import LAT_MAX, LAT_MIN, LON_MAX, LON_MIN  # noqa: E402  (client puts apis/ on the path)
-from ui_theme import hero  # noqa: E402
+from ui_theme import hero, side_card  # noqa: E402
 
 MODES = ["Use the map", "Type the details"]
 FERTILISER_NOTES = {"FERTILISER_INTERIM", "NO_GUIDELINE_RULE_FOUND"}     # notes for the Fertiliser page, not here
@@ -349,8 +349,9 @@ if mode == MODES[1]:
     typed_details(rec)
     st.stop()
 
-evaluation = st.sidebar.toggle("Evaluation view", key="eval_view",
-                               help="For the team: both methods at this point, with their tested scores.")
+with side_card("page", "On this page", team=True):
+    evaluation = st.toggle("Evaluation view", key="eval_view",
+                           help="Both methods at this point, with their tested scores.")
 answered_by = {d: rec.method_for(d) for d in PILOTS}
 
 with st.expander("How this page works"):

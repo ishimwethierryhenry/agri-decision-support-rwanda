@@ -134,6 +134,31 @@ def test_home_page_links_to_the_tools():
     assert any("Which <em>crop</em> fits this field?" in m.value for m in page.markdown)   # the map page's hero
 
 
+def test_sidebar_groups_the_settings_in_cards():
+    """Sidebar: a banner, then one card per group: who you are, the data source, and the settings of the open page.
+    The last two are marked for the team."""
+    at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=120)
+    at.run()
+    assert not at.exception
+    side = [m.value for m in at.sidebar.markdown]
+    assert '<div class="side-title">Settings</div>' in side[0]
+    assert '<div class="side-card-title">Data source<span class="side-tag">For the team</span></div>' in side
+    source = next(r for r in at.sidebar.radio if r.label == "Data source")
+    assert source.options == ["Baseline", "Mock", "Live service"] and source.value == "baseline"
+    assert list(source.proto.captions) == ["Built-in expert rules (B1)", "Marked placeholder data",
+                                           "Calls a running service"]
+    # The pages add their own card (opened alone here: AppTest draws the part of app.py only on the first run)
+    page_card = '<div class="side-card-title">On this page<span class="side-tag">For the team</span></div>'
+    at = st_testing.AppTest.from_file(str(DASH / "pages" / "map.py"), default_timeout=120)
+    at.run()
+    assert page_card in [m.value for m in at.sidebar.markdown]
+    assert at.sidebar.toggle(key="eval_view").label == "Evaluation view"
+    at = st_testing.AppTest.from_file(str(DASH / "pages" / "diagnosis.py"), default_timeout=120)
+    at.run()
+    assert page_card in [m.value for m in at.sidebar.markdown]
+    assert [t.label for t in at.sidebar.text_input] == ["Detection service URL"]
+
+
 def test_baseline_mode_calls_the_real_service():
     out = client.recommend(client.build_payload("Musanze", "B", 3, ["crops", "fertiliser"], None, {}), "baseline")
     assert out["crop_recommendations"][0]["method"] == "expert_rules"

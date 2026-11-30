@@ -361,7 +361,7 @@ FastAPI answers validation errors in its own format by default. The service repl
 
 - Contract tests: `03-shared/tests/test_recommend_contract.py` (51 checks: examples validate, range and location rules, abstain rules, rank order, every fertiliser item needs a source, error envelope, stub server behaviour, the point interface of section 3 and the fertiliser interface of section 3b).
 - Service tests: `01-crop-recommendation/tests/test_recommend_service.py` (50 checks on the real service, including that `POST /v1/recommend/point` gives the same answer as the dashboard map, and the fertiliser route of section 3b: crop only, crop with soil values, unknown crop, no matching rule, and `include_fertiliser: false`).
-- Run from the repository root: `python -m pytest 01-crop-recommendation/tests 03-shared/tests -q` (373 tests pass on 30 Nov 2026 with the pinned library versions).
+- Run from the repository root: `python -m pytest 01-crop-recommendation/tests 03-shared/tests -q` (377 tests pass on 30 Nov 2026 with the pinned library versions).
 - Needs: `pip install -r 03-shared/dashboard/requirements.txt pytest`. The point route needs scikit-learn only; XGBoost is needed by the tests of the training code.
 - Integration tests with the diagnosis service: written when the two dashboards are merged.
 

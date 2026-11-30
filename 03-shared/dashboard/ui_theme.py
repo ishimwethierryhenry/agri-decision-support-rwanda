@@ -1,11 +1,14 @@
 """Shared look of the dashboard pages: crop-row background, frosted panel, top navigation bar
 (pill buttons, current page filled), cards and form widgets.
 
-app.py calls apply(pages, current) once, before running the page. The sidebar stays for the
-settings (data source, Evaluation view). Styles hook onto keyed containers and widgets
-(key=... gives the element a `st-key-<key>` class):
+app.py calls apply(pages, current) once, before running the page. The sidebar holds the settings:
+side_header() draws its banner and side_card() one card per group of settings. Styles hook onto keyed
+containers and widgets (key=... gives the element a `st-key-<key>` class):
   card_*    frosted card            pills_*   radio drawn as pill buttons
+  side_*    card in the sidebar
 """
+from html import escape
+
 import streamlit as st
 
 # Crop rows background with a faint wordmark on top, as one CSS background (no extra elements)
@@ -101,6 +104,8 @@ CSS = """
 /* captions: Streamlit shows them at 60% opacity, too faint to read (client review, 30 Nov 2026) */
 .stApp [data-testid="stCaptionContainer"] { opacity: 1; color: var(--muted); }
 .stApp input::placeholder, .stApp textarea::placeholder { color: var(--muted); opacity: 1; }
+/* inline code in dark text (Streamlit 1.66 draws it in a green that is too light on the panel) */
+.stApp [data-testid="stMarkdownContainer"] code, .stApp [data-testid="stCaptionContainer"] code { color: var(--ink); }
 [data-testid="stFileUploaderDropzone"] { background: #fff; border: 1px dashed var(--lime-soft); border-radius: 14px; }
 [data-testid="stExpander"] details { background: rgba(255,255,255,.7); border-color: var(--line); border-radius: 14px; }
 [data-testid="stSelectbox"] [data-baseweb="select"] > div { background-color: #fff !important; border-radius: 12px; }
@@ -110,7 +115,46 @@ CSS = """
   font-family: 'Inter', sans-serif; color: var(--ink); letter-spacing: -.03em; font-weight: 500; }
 [data-testid="stMainBlockContainer"] h2 { font-size: clamp(1.9rem, 3.4vw, 2.6rem); }
 [data-testid="stMainBlockContainer"] [data-testid="stVerticalBlockBorderWrapper"] { background: var(--glass); border-radius: 18px; }
-[data-testid="stSidebar"] { background: #eef1ea; }
+/* sidebar: the light panel of the pages, a crop-row banner on top and one card per group of settings */
+[data-testid="stSidebar"] { background: linear-gradient(160deg, #f6f8f3 0%, #e9eee3 100%); box-shadow: 12px 0 40px rgba(0,0,0,.3); }
+.side-hero { border-radius: 18px; padding: 16px 18px 15px; margin-bottom: 14px; color: #fff;
+             box-shadow: 0 10px 24px rgba(22,58,24,.28);
+             background: linear-gradient(180deg, rgba(8,28,10,.1), rgba(8,28,10,.4)),
+                         repeating-linear-gradient(90deg, #1d4a20 0 7px, #2e6b2c 7px 11px, #163a18 11px 15px); }
+.side-brand { display: flex; align-items: center; gap: 8px; font-size: .8rem; font-weight: 500; }
+.side-brand::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--lime-soft); }
+.side-title { font-size: 1.55rem; font-weight: 500; letter-spacing: -.03em; line-height: 1.1; margin: 8px 0 4px; }
+.side-hero p { margin: 0; font-size: .8rem; line-height: 1.4; }
+[class*="st-key-side_"] { background: rgba(255,255,255,.5); border: 1px solid rgba(255,255,255,.9); border-radius: 18px;
+                          padding: 14px 14px 10px; box-shadow: 0 6px 18px rgba(31,42,31,.07); }
+.st-key-side_you { background: #fff; box-shadow: 0 10px 26px rgba(31,42,31,.1); }
+.side-card-title { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+                   color: var(--ink); font-weight: 600; font-size: .95rem; }
+.side-tag { color: var(--muted); background: #eef1ea; border-radius: 999px; padding: 3px 9px; font-size: .72rem; font-weight: 500; }
+.side-user { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.side-user b { display: block; color: var(--ink); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.side-user span { color: var(--muted); font-size: .82rem; }
+.side-avatar { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+               background: linear-gradient(140deg, var(--lime), #2f4d06); color: #fff; font-weight: 600; }
+.side-avatar.empty { background: #eef1ea; color: var(--muted); }
+[data-testid="stSidebar"] [data-testid="stTextInputRootElement"], [data-testid="stSidebar"] [data-baseweb="input"],
+[data-testid="stSidebar"] [data-baseweb="base-input"] { background: #fff; border-radius: 12px; }
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"], [data-testid="stSidebar"] input { font-family: 'Inter', sans-serif; }
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] { font-size: .8rem; }
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] code { background: #eef1ea; font-size: .74rem; }
+/* role: two halves of one control; data source: one small card per choice, its note inside */
+.st-key-pills_side_role [data-testid="stElementContainer"], .st-key-pills_side_role [data-testid="stRadio"] { width: 100%; }
+.st-key-pills_side_role [role="radiogroup"] { box-sizing: border-box; width: 100%; flex-wrap: nowrap; gap: 4px; padding: 4px;
+    background: #eef1ea; border-radius: 999px; }
+.st-key-pills_side_role [role="radiogroup"] > * { flex: 1 1 0; min-width: 0; }
+.st-key-pills_side_role [role="radiogroup"] label { box-sizing: border-box; width: 100%; justify-content: center; padding: 6px 8px;
+    box-shadow: none; border-color: transparent; background: transparent; }
+.st-key-pills_side_role [role="radiogroup"] label > div { justify-content: center; }
+.st-key-pills_side_role [role="radiogroup"] label > div > div:not([data-testid]) { display: none; }
+.st-key-side_source [role="radiogroup"] { gap: 6px; }
+.st-key-side_source [role="radiogroup"] > div { box-sizing: border-box; width: 100%; padding: 8px 10px; background: #fff;
+    border: 1px solid var(--line); border-radius: 12px; }
+.st-key-side_source [role="radiogroup"] > div:has(input:checked) { border-color: var(--lime); box-shadow: inset 0 0 0 1px var(--lime); }
 </style>
 """.replace("WORDMARK", WORDMARK)
 
@@ -143,3 +187,37 @@ def apply(pages: dict, current) -> None:
 def hero(eyebrow: str, title: str, sub: str) -> None:
     """Page heading; `title` may wrap a word in <em> to colour it."""
     html(f'<div class="eyebrow">{eyebrow}</div><div class="hero-title">{title}</div><p class="hero-sub">{sub}</p>')
+
+
+# Outline of a person, shown in the sidebar until a name is typed
+PERSON = ('<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" '
+          'stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.4-3.6 4.4-5.5 7.5-5.5s6.1 1.9 '
+          '7.5 5.5"/></svg>')
+
+
+def side_header() -> None:
+    """Top of the sidebar: a small crop-row banner, like the frame around the pages."""
+    html('<div class="side-hero"><div class="side-brand">Agri DSS</div><div class="side-title">Settings</div>'
+         '<p>Team 8 prototype. Not agronomic advice.</p></div>')
+
+
+def side_card(key: str, title: str = "", team: bool = False):
+    """One group of settings in the sidebar, drawn as a card: `with side_card("page", "On this page", team=True):`.
+    `team` adds a small "For the team" tag to settings that the project team needs and farmers do not."""
+    card = st.sidebar.container(key=f"side_{key}")
+    if title:
+        with card:
+            tag = '<span class="side-tag">For the team</span>' if team else ""
+            html(f'<div class="side-card-title">{title}{tag}</div>')
+    return card
+
+
+def side_user(name: str, role: str) -> None:
+    """Who is using the app: initials in a green circle, the name as typed (escaped) and the role."""
+    if name:
+        initials = "".join(word[0] for word in name.split()[:2]).upper()
+        html(f'<div class="side-user"><div class="side-avatar">{escape(initials)}</div>'
+             f'<div><b>{escape(name)}</b><span>{escape(role)} view</span></div></div>')
+    else:
+        html(f'<div class="side-user"><div class="side-avatar empty">{PERSON}</div>'
+             '<div><b>No name yet</b><span>Type your name to save your answers.</span></div></div>')

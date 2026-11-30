@@ -13,7 +13,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import history  # noqa: E402
-from ui_theme import hero, html  # noqa: E402
+from ui_theme import hero, html, side_card  # noqa: E402
 
 # Crops and class codes of the detection contract (docs/api_detect.md, section 2.2)
 CROPS = {
@@ -29,9 +29,9 @@ NAMES = {
 CROP_LABELS = {"maize": "🌽 Maize", "beans": "🫘 Beans", "cassava": "🌿 Cassava"}
 
 st.session_state.setdefault("detect_url", os.environ.get("DETECT_API_URL", "http://127.0.0.1:8002"))
-with st.sidebar:
+with side_card("page", "On this page", team=True):
     st.session_state["detect_url"] = st.text_input("Detection service URL", st.session_state["detect_url"])
-    st.caption("Diagnosis page only. Start the service from the Agriculture-CV repository with "
+    st.caption("Start the service from the Agriculture-CV repository with "
                "`uvicorn api.detect.main:app --port 8002`.")
 
 # Styles for this page only; the shared ones are in ui_theme.py

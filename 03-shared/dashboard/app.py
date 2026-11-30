@@ -24,34 +24,39 @@ import streamlit as st
 
 import ui_theme
 
-# The sidebar (data source, Evaluation view, detection service URL) starts closed; the >> button opens it
+# The sidebar (your name and role, data source, settings of the page) starts closed; the >> button opens it
 st.set_page_config(page_title="Smallholder decision support", layout="wide", initial_sidebar_state="collapsed")
 
 with st.sidebar:
-    st.title("Decision support")
-    st.caption("Team 8 prototype. Not agronomic advice.")
-    modes = {"baseline": "Baseline rules (B1, built in)", "mock": "Mock (placeholder stub)", "live": "Live service"}
-    st.session_state.setdefault("mode", "baseline")
-    st.session_state["mode"] = st.radio(
-        "Data source", list(modes), index=list(modes).index(st.session_state["mode"]), format_func=modes.get,
-    )
-    st.session_state.setdefault("base_url", "http://127.0.0.1:8001")
-    if st.session_state["mode"] == "live":
-        st.session_state["base_url"] = st.text_input("Service URL", st.session_state["base_url"])
-    st.caption("The data source is for a crop recommendation from a typed district without coordinates. The map "
-               "and the fertiliser rules always run inside the app.")
+    ui_theme.side_header()
     # Name and role are kept in their own keys and reloaded into the widgets on every run, because a page switch
     # can reset widget values (Streamlit's pattern for keeping a widget's value across pages)
     st.session_state.setdefault("user_name", "")
     st.session_state.setdefault("user_role", "Farmer")
     st.session_state["_user_name"], st.session_state["_user_role"] = (st.session_state["user_name"],
                                                                       st.session_state["user_role"])
-    st.text_input("Your name", key="_user_name", max_chars=40,
-                  help="Answers are saved to the History page once a name is given.",
-                  on_change=lambda: st.session_state.update(user_name=st.session_state["_user_name"].strip()))
-    st.radio("View as", ["Farmer", "Agronomist"], key="_user_role", horizontal=True,
-             on_change=lambda: st.session_state.update(user_role=st.session_state["_user_role"]))
-    st.caption("Demo roles for this prototype. A real deployment would use the platform's own login.")
+    with ui_theme.side_card("you"):
+        ui_theme.side_user(st.session_state["user_name"], st.session_state["user_role"])
+        st.text_input("Your name", key="_user_name", max_chars=40, placeholder="For example: Aline",
+                      help="Answers are saved to the History page once a name is given.",
+                      on_change=lambda: st.session_state.update(user_name=st.session_state["_user_name"].strip()))
+        with st.container(key="pills_side_role"):
+            st.radio("View as", ["Farmer", "Agronomist"], key="_user_role", horizontal=True,
+                     on_change=lambda: st.session_state.update(user_role=st.session_state["_user_role"]))
+        st.caption("Demo roles for this prototype. A real deployment would use the platform's own login.")
+    with ui_theme.side_card("source", "Data source", team=True):
+        modes = {"baseline": "Baseline", "mock": "Mock", "live": "Live service"}
+        st.session_state.setdefault("mode", "baseline")
+        st.session_state["mode"] = st.radio(
+            "Data source", list(modes), index=list(modes).index(st.session_state["mode"]), format_func=modes.get,
+            captions=["Built-in expert rules (B1)", "Marked placeholder data", "Calls a running service"],
+            label_visibility="collapsed",
+        )
+        st.session_state.setdefault("base_url", "http://127.0.0.1:8001")
+        if st.session_state["mode"] == "live":
+            st.session_state["base_url"] = st.text_input("Service URL", st.session_state["base_url"])
+        st.caption("Used for a crop recommendation from a typed district without coordinates. The map and the "
+                   "fertiliser rules always run inside the app.")
 
 pages = {  # short label of the top bar button: page
     "Home": st.Page("pages/home.py", title="Agri DSS", default=True),
