@@ -21,9 +21,9 @@ CSS = """
 .confidence { height: 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line, rgba(31,42,31,.08));
               overflow: hidden; margin: 6px 0 4px; }
 .confidence > div { height: 100%; border-radius: 999px;
-                    background: linear-gradient(90deg, var(--lime-soft, #a8d05a), var(--lime, #6a9e12)); }
-.muted { color: var(--muted, #5f6b5c); font-size: .85rem; }
-.place { color: var(--muted, #5f6b5c); font-size: .9rem; margin: 4px 0 12px; }
+                    background: linear-gradient(90deg, var(--lime-soft, #a8d05a), var(--lime, #456f08)); }
+.muted { color: var(--muted, #465044); font-size: .85rem; }
+.place { color: var(--muted, #465044); font-size: .9rem; margin: 4px 0 12px; }
 </style>
 """
 

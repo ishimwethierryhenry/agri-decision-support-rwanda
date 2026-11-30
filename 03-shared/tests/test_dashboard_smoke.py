@@ -65,6 +65,49 @@ def test_diagnosis_page_waits_for_a_photo():
     assert at.sidebar.text_input[0].value.endswith(":8002")
 
 
+class _Detected:
+    """What the detection service answers for a photo (docs/api_detect.md of the Agriculture-CV repository)."""
+    status_code = 200
+
+    def __init__(self, body):
+        self.body = body
+
+    def json(self):
+        return self.body
+
+
+def _diagnose(monkeypatch, body) -> str:
+    """Upload a small photo, press Diagnose with a stand-in for the detection service, return the page text."""
+    import io
+
+    import httpx
+    from PIL import Image
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: _Detected(body))
+    photo = io.BytesIO()
+    Image.new("RGB", (8, 8), (60, 140, 60)).save(photo, format="PNG")
+    at = st_testing.AppTest.from_file(str(DASH / "pages" / "diagnosis.py"), default_timeout=30)
+    at.run()
+    at.file_uploader[0].upload("leaf.png", photo.getvalue(), "image/png").run()
+    at.button[0].click().run()
+    assert not at.exception
+    return " ".join(m.value for m in at.markdown)
+
+
+def test_healthy_diagnosis_does_not_ask_to_confirm_before_treating(monkeypatch):
+    """Client review of 30 Nov 2026: a healthy photo needs no treatment, so no 'confirm before treating'."""
+    text = _diagnose(monkeypatch, {"status": "ok", "label": "HLT", "label_name": "Healthy", "confidence": 0.97})
+    assert "Looks healthy" in text
+    assert "No disease found in this photo. If the plant still looks unwell, ask an extension officer." in text
+    assert "before treating the field" not in text
+
+
+def test_disease_diagnosis_keeps_the_extension_officer_advice(monkeypatch):
+    text = _diagnose(monkeypatch, {"status": "ok", "label": "FAW", "label_name": "Fall armyworm", "confidence": 0.91})
+    assert "Problem detected" in text and "Fall armyworm" in text
+    assert "Confirm with an extension officer before treating the field." in text
+    assert "No disease found" not in text
+
+
 def test_app_renders_the_top_bar_and_the_default_page():
     at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=120)
     at.run()

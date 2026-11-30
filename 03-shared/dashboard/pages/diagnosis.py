@@ -74,12 +74,14 @@ def show_result(res: dict) -> None:
         c = res["confidence"]
         shown = ">99%" if c > 0.99 else f"{c:.0%}"
         healthy = res["label"] == "HLT"
+        advice = ("No disease found in this photo. If the plant still looks unwell, ask an extension officer."
+                  if healthy else "Confirm with an extension officer before treating the field.")
         html(f"""
 <span class="result-badge {'ok' if healthy else 'alert'}">{'Looks healthy' if healthy else 'Problem detected'}</span>
 <div class="card-title" style="margin-top:12px">{name}</div>
 <div class="confidence"><div style="width:{c:.0%}"></div></div>
 <div class="muted">{shown} confidence</div>
-<p class="muted" style="margin-top:12px">Confirm with an extension officer before treating the field.</p>""")
+<p class="muted" style="margin-top:12px">{advice}</p>""")
     elif res["status"] == "uncertain":
         guess = (f'<p class="muted">Best guess (low confidence, do not act on it alone): {name}, '
                  f'{res["confidence"]:.0%}</p>') if name else ""

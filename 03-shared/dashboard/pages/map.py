@@ -30,15 +30,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import crop_ui  # noqa: E402
 import map_model as mm  # noqa: E402
 import rec_ui as ui  # noqa: E402
+from map_ui import LEGEND, PILOTS, SOURCE, draw_map, folium  # noqa: E402
 from ui_theme import hero  # noqa: E402
 
-try:
-    import folium
-    from streamlit_folium import st_folium
-except ImportError:  # the page still works with typed coordinates
-    folium = None
-
-PILOTS = ["Musanze", "Nyabihu", "Nyagatare", "Ruhango"]
 PROVINCES = {"North": "Northern Province", "West": "Western Province", "East": "Eastern Province",
              "South": "Southern Province"}
 START = {"lat": -1.458, "lon": 29.556}  # a 2 km block in Musanze with many CIAT fields
@@ -76,33 +70,6 @@ def show_fertiliser(items: list) -> None:
             where = f", p. {src['page']}" if src.get("page") else ""
             link = f" ([link]({src['url']}))" if src.get("url") else ""
             st.caption(f"Source: {src['document']}{where}{link}")
-
-
-def draw_map(rec: mm.MapRecommender, point: dict):
-    """District outlines and CIAT blocks stay the same between clicks, so the map keeps its zoom.
-    Only the marker of the selected point is redrawn."""
-    m = folium.Map(location=[-1.94, 29.87], zoom_start=8, tiles="OpenStreetMap", control_scale=True)
-    # Chrome draws a black box around the last clicked district outline; hide it
-    m.get_root().header.add_child(folium.Element("<style>.leaflet-interactive:focus{outline:none;}</style>"))
-    folium.GeoJson(
-        rec.districts.geojson, name="Districts",
-        style_function=lambda f: {
-            "fillColor": "#2a9d8f" if f["properties"]["district"] in PILOTS else "#bbbbbb",
-            "color": "#264653" if f["properties"]["district"] in PILOTS else "#999999",
-            "weight": 2 if f["properties"]["district"] in PILOTS else 0.5,
-            "fillOpacity": 0.15 if f["properties"]["district"] in PILOTS else 0.03},
-        tooltip=folium.GeoJsonTooltip(fields=["district"], labels=False),
-    ).add_to(m)
-    for b in rec.blocks.itertuples():
-        folium.CircleMarker([b.lat, b.lon], radius=1.5 + min(b.n_fields, 40) / 10, weight=0, fill=True,
-                            fill_color="#e76f51", fill_opacity=0.6,
-                            tooltip=f"{b.District}: {b.n_fields} CIAT field(s) in this 2 km block").add_to(m)
-    selected = folium.FeatureGroup(name="Selected point")
-    selected.add_child(folium.CircleMarker([point["lat"], point["lon"]], radius=8, color="#ffffff", weight=3,
-                                           fill=True, fill_color="#1d3557", fill_opacity=1,
-                                           tooltip="Selected point"))
-    return st_folium(m, height=560, use_container_width=True, returned_objects=["last_clicked"],
-                     feature_group_to_add=selected, key="crop_map")
 
 
 def tested_note(item: dict) -> str:
@@ -220,9 +187,8 @@ with left:
                     st.session_state["seen_click"] = seen
                     st.session_state["point"] = {"lat": seen[0], "lon": seen[1]}
                     st.rerun()
-            st.caption("Green: the four pilot districts. Orange dots: 2 km blocks with CIAT fields "
-                       "(bigger dot, more fields). Dark blue dot: the selected point. "
-                       "Outlines: geoBoundaries, Open Data Rwanda, CC BY 4.0.")
+            st.caption(LEGEND)
+            st.caption(SOURCE)
         ui.step(3, "Or type its coordinates")
         with st.form("coordinates", border=False):
             c1, c2 = st.columns(2)

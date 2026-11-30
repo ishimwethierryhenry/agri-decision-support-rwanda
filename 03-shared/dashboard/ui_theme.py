@@ -18,7 +18,7 @@ WORDMARK = (
 CSS = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
-:root { --lime: #6a9e12; --lime-soft: #a8d05a; --ink: #1f2a1f; --navy: #1b2a4a; --muted: #5f6b5c;
+:root { --lime: #456f08; --lime-soft: #a8d05a; --ink: #1f2a1f; --navy: #1b2a4a; --muted: #465044;
         --glass: rgba(255,255,255,.62); --line: rgba(31,42,31,.08); }
 .stApp {
   background: WORDMARK top center / 100% auto no-repeat,
@@ -30,12 +30,13 @@ CSS = """
 [data-testid="stHeader"] { background: transparent; }
 [data-testid="stHeader"] button, [data-testid="stHeader"] a, [data-testid="stHeader"] span { color: #fff !important; }
 [data-testid="stMainBlockContainer"] {
-  width: min(1240px, calc(100% - 64px)); max-width: none; margin: clamp(56px, 9vw, 130px) auto 48px; padding: 28px 40px 40px;
+  box-sizing: border-box; width: calc(100% - clamp(32px, 6vw, 120px)); max-width: 1840px; margin: 64px auto 32px;
+  padding: 28px 40px 40px;
   background: linear-gradient(160deg, #f6f8f3 0%, #e9eee3 100%);
   border-radius: 28px; box-shadow: 0 30px 80px rgba(0,0,0,.35);
 }
 @media (max-width: 640px) {
-  [data-testid="stMainBlockContainer"] { width: calc(100% - 32px); margin: 56px 16px 24px; padding: 20px 16px 28px; border-radius: 20px; }
+  [data-testid="stMainBlockContainer"] { width: calc(100% - 24px); margin: 64px auto 20px; padding: 18px 14px 24px; border-radius: 18px; }
 }
 /* top bar */
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--ink); font-size: 1.1rem; padding-top: 6px; }
@@ -45,15 +46,16 @@ CSS = """
 .st-key-nav { width: fit-content; margin: 0 auto; }
 .st-key-nav a { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 7px 18px;
                 box-shadow: 0 2px 6px rgba(31,42,31,.08); transition: transform .15s, box-shadow .15s, border-color .15s; }
+.st-key-nav a p { color: var(--ink) !important; }
 .st-key-nav a:hover { background: #fff; border-color: var(--lime); transform: translateY(-1px);
                       box-shadow: 0 6px 14px rgba(31,42,31,.14); }
 .st-key-nav a p { font-weight: 500; }
 .st-key-nav_current a, .st-key-nav_current a:hover { background: var(--ink); border-color: var(--ink); }
 .st-key-nav_current a p { color: #fff !important; }
 @media (max-width: 640px) {
-  .st-key-nav { flex-wrap: nowrap; gap: 4px; }
-  .st-key-nav a { padding: 6px 10px; }
-  .st-key-nav a p { font-size: .82rem; }
+  .st-key-nav { width: 100%; flex-wrap: wrap; justify-content: center; gap: 4px; }
+  .st-key-nav a { padding: 6px 8px; }
+  .st-key-nav a p { font-size: .78rem; }
 }
 .pilot { text-align: right; padding-top: 10px; color: var(--muted); font-size: .85rem; }
 .pilot span { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; }
@@ -85,9 +87,15 @@ CSS = """
     padding: 7px 16px 7px 12px; margin: 0; box-shadow: 0 2px 6px rgba(31,42,31,.06); cursor: pointer; }
 [class*="st-key-pills_"] [role="radiogroup"] label:has(input:checked) { background: var(--ink); border-color: var(--ink); }
 [class*="st-key-pills_"] [role="radiogroup"] label:has(input:checked) p { color: #fff; }
-[data-testid="stBaseButton-primary"] { background: var(--ink); border-color: var(--ink); border-radius: 999px; padding: 10px 22px; }
-[data-testid="stBaseButton-primary"]:hover { background: #33443a; border-color: #33443a; }
-[data-testid="stBaseButton-primary"]:disabled { background: #c9d1c4; border-color: #c9d1c4; }
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {
+  background: var(--ink); border-color: var(--ink); border-radius: 999px; padding: 10px 22px; }
+[data-testid="stBaseButton-primary"]:hover, [data-testid="stBaseButton-primaryFormSubmit"]:hover {
+  background: #33443a; border-color: #33443a; }
+[data-testid="stBaseButton-primary"]:disabled, [data-testid="stBaseButton-primaryFormSubmit"]:disabled,
+[data-testid="stBaseButton-primary"]:disabled p { background: #dfe4da; border-color: #dfe4da; color: var(--muted); }
+/* captions: Streamlit shows them at 60% opacity, too faint to read (client review, 30 Nov 2026) */
+.stApp [data-testid="stCaptionContainer"] { opacity: 1; color: var(--muted); }
+.stApp input::placeholder, .stApp textarea::placeholder { color: var(--muted); opacity: 1; }
 [data-testid="stFileUploaderDropzone"] { background: #fff; border: 1px dashed var(--lime-soft); border-radius: 14px; }
 [data-testid="stExpander"] details { background: rgba(255,255,255,.7); border-color: var(--line); border-radius: 14px; }
 [data-testid="stSelectbox"] [data-baseweb="select"] > div { background-color: #fff !important; border-radius: 12px; }

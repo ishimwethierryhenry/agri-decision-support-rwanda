@@ -68,6 +68,39 @@ def test_app_opens_on_the_map_page():
     assert any("What should I <em>plant</em> in my district?" in m.value for m in at.markdown)
 
 
+def test_top_bar_has_no_model_scores():
+    """Client review of 30 Nov 2026: the Model scores page leaves the top bar. pages/scores.py stays for the team."""
+    at = st_testing.AppTest.from_file(str(DASH / "app.py"), default_timeout=60)
+    at.run()
+    assert not at.exception
+    assert [p.proto.label for p in at.get("page_link")] == ["Map", "Crop and fertiliser", "Diagnosis"]
+    assert (DASH / "pages" / "scores.py").exists()
+
+
+def test_map_names_the_four_pilot_districts_and_has_a_legend():
+    """Client review of 30 Nov 2026: the pilot districts were hard to tell apart. Their names are written on the
+    map, inside their own outline, and a one-line legend sits under it. No surveyed field's GPS point is shown."""
+    import sys
+    from types import SimpleNamespace
+    sys.path.insert(0, str(DASH))
+    sys.path.insert(0, str(DASH.parents[1] / "01-crop-recommendation" / "src" / "recommendation"))
+    import pandas as pd
+    import map_model as mm
+    import map_ui
+    districts = mm.Districts.load()
+    labels = map_ui.pilot_labels(districts.geojson)
+    assert [name for name, _, _ in labels] == ["Musanze", "Nyabihu", "Nyagatare", "Ruhango"]
+    for name, lat, lon in labels:
+        assert districts.at(lat, lon) == name
+    no_blocks = pd.DataFrame(columns=["District", "lat", "lon", "n_fields"])
+    html = map_ui.build_map(SimpleNamespace(districts=districts, blocks=no_blocks)).get_root().render()
+    assert html.count('class=\\"pilot-label\\"') == 4 and all(name in html for name, _, _ in labels)
+    assert map_ui.LEGEND == "Green: the four pilot districts. Dots: 2 km blocks with surveyed fields."
+    at = _page()
+    captions = [c.value for c in at.caption]
+    assert map_ui.LEGEND in captions and any("CC BY 4.0" in c for c in captions)
+
+
 def test_default_point_shows_one_answer_with_its_confidence():
     at = _page()
     assert _place(at) == ["Musanze (Northern Province), point -1.458, 29.556"]
